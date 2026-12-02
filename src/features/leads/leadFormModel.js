@@ -393,12 +393,7 @@ export function validateLeadForm(form, { minDate = "" } = {}) {
   if (isBusinessLead(form.leadType) && isBlank(form.customerLegalName))
     errors.customerLegalName = "Enter the business name.";
   if (isBlank(form.customerFirstName)) errors.customerFirstName = "Enter the first name.";
-  if (isBlank(form.customerLastName)) errors.customerLastName = "Enter the last name.";
   if (!isBlank(form.customerEmail) && !isEmail(form.customerEmail)) errors.customerEmail = "Enter a valid customer email.";
-  if (isBlank(form.customerPhone) && isBlank(form.customerEmail)) {
-    errors.customerPhone = "Enter a phone number or email.";
-    if (!errors.customerEmail) errors.customerEmail = "Enter a phone number or email.";
-  }
   if (isBlank(form.salespersonId) && isBlank(form.unassignedReason))
     errors.unassignedReason = "Enter the reason no salesperson is assigned yet.";
 
@@ -434,7 +429,9 @@ export function validateLeadForm(form, { minDate = "" } = {}) {
     if (isBlank(form.billingSameAsSite))
       errors.billingSameAsSite = "Confirm whether the site address is the billing address.";
     if (isBlank(form.customerComments)) errors.customerComments = "Record the initial customer requirements and comments.";
-    if (isBlank(form.propertyStoreys)) errors.propertyStoreys = "Confirm whether the house is single or multi-storey.";
+    if (isBlank(form.propertyStoreys)) errors.propertyStoreys = "Confirm the building type: single storey, multi-storey or other.";
+    else if (form.propertyStoreys === "other" && isBlank(form.buildingTypeDetails))
+      errors.buildingTypeDetails = "Say what type of building it is.";
     if (isBlank(form.roofType)) errors.roofType = "Confirm the roof type.";
     if (isBlank(form.electricalPhase)) errors.electricalPhase = "Confirm the electrical phase.";
     if (isBlank(form.financeAssistance))

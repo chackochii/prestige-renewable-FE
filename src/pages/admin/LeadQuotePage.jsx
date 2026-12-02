@@ -13,7 +13,6 @@ import EmptyState from "@/components/EmptyState";
 import Alert from "@/components/Alert";
 import QuoteBuilder from "@/features/pipeline/QuoteBuilder";
 import { PERMISSIONS } from "@/constants/permissions";
-import { stageById } from "@/constants/stages";
 import { oppTitle } from "@/helpers/opportunity";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
@@ -26,7 +25,7 @@ export default function LeadQuotePage() {
   const dispatch = useAppDispatch();
   const { hasPermission } = useAuth();
   const { unit } = useBusinessUnit();
-  const { selected: opp, selectedStatus, selectedError, attachments, attachmentsStatus } = useAppSelector((s) => s.leads);
+  const { selected: opp, selectedStatus, selectedError, attachments, attachmentsStatus, quote, quoteStatus } = useAppSelector((s) => s.leads);
   const { notify, error: notifyError } = useNotifications();
   const [uploading, setUploading] = useState(false);
 
@@ -70,8 +69,12 @@ export default function LeadQuotePage() {
     );
   }
 
+  // A quote already made opens whatever the stage; the checks below are for starting one.
+  const hasQuote = Boolean(quote);
+  if (quoteStatus === "loading" && !quote) return <LoadingState label="Loading the quote…" />;
+
   // The Leads stage must be completed before a lead is quoted.
-  if (Number(opp.stage) < 2) {
+  if (!hasQuote && Number(opp.stage) < 2) {
     return (
       <div className="card card-pad">
         <EmptyState
@@ -88,7 +91,7 @@ export default function LeadQuotePage() {
   }
 
   const bills = attachments.filter((a) => a.category === "bill");
-  const hasBill = bills.length > 0;
+  const hasBill = hasQuote || bills.length > 0;
   const canEdit = hasPermission(PERMISSIONS.ESTIMATION_UPDATE);
   // What the API lets upload an attachment (prestige-be POST /:id/attachments).
   const canUpload = [PERMISSIONS.LEADS_UPDATE, PERMISSIONS.ESTIMATION_UPDATE].some((code) => hasPermission(code));
@@ -100,14 +103,13 @@ export default function LeadQuotePage() {
       </Link>
       <PageHeader
         title={`Quote · ${oppTitle(opp)}`}
-        description={`${opp.number} · ${stageById(opp.stage).label}. Build it from the electricity bill; the quote stays on the job for estimation.`}
         actions={
           <Link to={`/opportunities/${opp.id}`} className="btn btn-ghost">
             Open the job
           </Link>
         }
       />
-      {attachmentsStatus === "loading" && !attachments.length ? (
+      {!hasQuote && attachmentsStatus === "loading" && !attachments.length ? (
         <LoadingState label="Checking the lead's electricity bills…" />
       ) : !hasBill ? (
         // A quote is built from the bill: ask for it first.

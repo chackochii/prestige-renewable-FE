@@ -24,7 +24,7 @@ import Alert from "@/components/Alert";
 import JobCard from "@/components/JobCard";
 import OppCell from "@/components/OppCell";
 import Pagination from "@/components/Pagination";
-import { oppTitle, oppValue } from "@/helpers/opportunity";
+import { oppTitle } from "@/helpers/opportunity";
 import { enabledStagesFor, nextStageFor, stageById } from "@/constants/stages";
 import { PERMISSIONS } from "@/constants/permissions";
 import { canAdvanceFrom, canViewStage, viewableStages } from "@/helpers/stageAccess";
@@ -33,7 +33,6 @@ import { createdById, jobStatus, JOB_STATUS_OPTIONS } from "@/helpers/jobStatus"
 /** The board has no pages: it shows this many of the newest jobs, every column at once. */
 const BOARD_LIMIT = 200;
 import { formatDate, slaStatus } from "@/helpers/dateTimeHelpers";
-import { formatCurrency } from "@/utils/formatCurrency";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { useOpportunities } from "@/hooks/useOpportunities";
@@ -347,7 +346,6 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
       ) : (
         <div className="kanban">
           {columns.map(({ stage, rows: cards }) => {
-            const value = cards.reduce((sum, o) => sum + oppValue(o), 0);
             const dropOk = dropTarget === stage.id;
             return (
               <div
@@ -360,7 +358,6 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
               >
                 <div className="kanban-col-head">
                   <h3>{stage.short}</h3>
-                  <span className="kanban-col-value">{formatCurrency(value)}</span>
                 </div>
                 <div className="kanban-col-sub">
                   {cards.length} deal{cards.length === 1 ? "" : "s"}

@@ -131,6 +131,9 @@ export default function LeadForm({
   sitePhotos = [],
   onUploadDrawings,
   onUploadSitePhotos,
+  // Photos and documents filed against the lead (category "document").
+  leadFiles = [],
+  onUploadLeadFiles,
   uploadingCategory = null,
   // Rendered under its own tab when the panel passes one in.
   requestsPanel = null,
@@ -283,7 +286,7 @@ export default function LeadForm({
   // An unanswered question is never complete.
   const doneContact =
     form.needsClientContact === "no" || (form.needsClientContact === "yes" && loggedAttempts.length > 0);
-  const doneName = !isBlank(form.customerFirstName) && !isBlank(form.customerLastName);
+  const doneName = !isBlank(form.customerFirstName);
   const doneAddress = !isBlank(form.siteLine1) && !isBlank(form.siteSuburb) && !isBlank(form.sitePostcode);
   const siteAddressLine = [form.siteLine1, form.siteSuburb, `${form.siteState || ""} ${form.sitePostcode || ""}`.trim()]
     .filter((part) => !isBlank(part))
@@ -296,7 +299,9 @@ export default function LeadForm({
       : !isBlank(form.billingSameAsSite);
   const doneEmail = !isBlank(form.customerEmail);
   const donePhone = !isBlank(form.customerPhone);
-  const doneStoreys = !isBlank(form.propertyStoreys);
+  // "Other" counts once the building type is typed in.
+  const otherBuilding = form.propertyStoreys === "other";
+  const doneStoreys = !isBlank(form.propertyStoreys) && (!otherBuilding || !isBlank(form.buildingTypeDetails));
   const doneRoof = !isBlank(form.roofType);
   const donePhase = !isBlank(form.electricalPhase);
   const doneBills = form.energyHasBills || billFiles.length > 0;
@@ -316,9 +321,6 @@ export default function LeadForm({
     [!isBlank(form.leadType), "type of lead"],
     [!business || !isBlank(form.customerLegalName), "business name"],
     [!isBlank(form.customerFirstName), "first name"],
-    [!isBlank(form.customerLastName), "last name"],
-    [donePhone, "phone"],
-    [doneEmail, "email"],
     [!isBlank(form.siteLine1), "site street"],
     [!isBlank(form.siteSuburb), "suburb"],
     [!isBlank(form.sitePostcode), "postcode"],
@@ -448,14 +450,14 @@ export default function LeadForm({
             <Field label="First name" required error={err("customerFirstName")}>
               {input("customerFirstName", { autoComplete: "given-name" })}
             </Field>
-            <Field label="Last name" required error={err("customerLastName")}>
+            <Field label="Last name" error={err("customerLastName")}>
               {input("customerLastName", { autoComplete: "family-name" })}
             </Field>
 
-            <Field label="Phone" required hint="Phone or Email" error={err("customerPhone")}>
+            <Field label="Phone" error={err("customerPhone")}>
               {input("customerPhone")}
             </Field>
-            <Field label="Email" required hint="Phone or Email" error={err("customerEmail")}>
+            <Field label="Email" error={err("customerEmail")}>
               {input("customerEmail", { type: "email" })}
             </Field>
 
@@ -499,6 +501,18 @@ export default function LeadForm({
                 </div>
               ) : null}
             </div>
+          </div>
+
+          <div style={{ marginTop: 20 }}>
+            <Field label="Photos & documents">
+              {onUploadLeadFiles ? (
+                <FileDropzone files={leadFiles} onSelect={onUploadLeadFiles} disabled={disabled} uploading={uploadingCategory === "document"} />
+              ) : (
+                <p className="dropzone-empty" style={{ margin: 0 }}>
+                  Uploads are available once the lead is saved.
+                </p>
+              )}
+            </Field>
           </div>
 
           {/* Asked on the first call with the customer, so they sit with the
@@ -780,7 +794,7 @@ export default function LeadForm({
                 <p className="lede" style={{ margin: 0 }}>
                   {business ? "Commercial" : form.leadType ? "Residential" : "Type not set"}
                   {business && form.customerLegalName ? ` · ${form.customerLegalName}` : ""}
-                  {doneName ? ` · ${form.customerFirstName} ${form.customerLastName}` : " · Name incomplete"}
+                  {doneName ? ` · ${[form.customerFirstName, form.customerLastName].filter(Boolean).join(" ")}` : " · Name incomplete"}
                   {business ? ` · ABN ${form.customerAbn || "not supplied"}` : ""}
                 </p>
                 <p className="lede" style={{ margin: "4px 0 0" }}>
@@ -872,7 +886,14 @@ export default function LeadForm({
                   error={err("propertyStoreys")}
                   onChange={(v) => set("propertyStoreys", v)}
                 />
-                {business ? (
+                {/* The same field either way: required for Other, optional detail on a business lead. */}
+                {otherBuilding ? (
+                  <div style={{ marginTop: 10 }}>
+                    <Field label="Building type" required error={err("buildingTypeDetails")}>
+                      {input("buildingTypeDetails", { placeholder: "e.g. Granny flat, Shed, Warehouse", maxLength: 120 })}
+                    </Field>
+                  </div>
+                ) : business ? (
                   <div style={{ marginTop: 10 }}>
                     <Field label="Building Details" hint="optional">
                       {input("buildingTypeDetails", { placeholder: "e.g. Warehouse, Shopping Complex" })}
