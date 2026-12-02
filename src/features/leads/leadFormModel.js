@@ -393,12 +393,7 @@ export function validateLeadForm(form, { minDate = "" } = {}) {
   if (isBusinessLead(form.leadType) && isBlank(form.customerLegalName))
     errors.customerLegalName = "Enter the business name.";
   if (isBlank(form.customerFirstName)) errors.customerFirstName = "Enter the first name.";
-  if (isBlank(form.customerLastName)) errors.customerLastName = "Enter the last name.";
   if (!isBlank(form.customerEmail) && !isEmail(form.customerEmail)) errors.customerEmail = "Enter a valid customer email.";
-  if (isBlank(form.customerPhone) && isBlank(form.customerEmail)) {
-    errors.customerPhone = "Enter a phone number or email.";
-    if (!errors.customerEmail) errors.customerEmail = "Enter a phone number or email.";
-  }
   if (isBlank(form.salespersonId) && isBlank(form.unassignedReason))
     errors.unassignedReason = "Enter the reason no salesperson is assigned yet.";
 

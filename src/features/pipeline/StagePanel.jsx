@@ -51,7 +51,6 @@ function StageFacts({ stageId, opp, unit }) {
     case 2:
       return (
         <>
-          <Row label="Opportunity value (ex GST)" value={formatCurrency(opp.estimatedValue)} />
           <Row label="Margin floor snapshot" value={formatPercent(opp.marginFloor, 0)} />
           <Row label="Estimator" value={opp.estimator?.name} />
         </>
@@ -60,7 +59,6 @@ function StageFacts({ stageId, opp, unit }) {
     case 4:
       return (
         <>
-          <Row label="Accepted value (ex GST)" value={formatCurrency(opp.acceptedValue)} />
           <Row label="Salesperson" value={opp.salesperson?.name} />
           <Row label="Customer feedback" value={opp.feedback} />
         </>

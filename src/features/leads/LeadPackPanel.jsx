@@ -211,6 +211,7 @@ export default function LeadPackPanel({ opp, unit, canEdit, onMoved }) {
   const billFiles = attachments.filter((a) => a.category === "bill");
   const drawings = attachments.filter((a) => a.category === DRAWING_CATEGORY);
   const sitePhotos = attachments.filter((a) => a.category === SITE_PHOTO_CATEGORY);
+  const leadFiles = attachments.filter((a) => a.category === "document");
 
   const uploadCategory = (category) => async (files) => {
     setUploadingCategory(category);
@@ -459,6 +460,8 @@ export default function LeadPackPanel({ opp, unit, canEdit, onMoved }) {
         sitePhotos={sitePhotos}
         onUploadDrawings={canEdit ? uploadCategory(DRAWING_CATEGORY) : undefined}
         onUploadSitePhotos={canEdit ? uploadCategory(SITE_PHOTO_CATEGORY) : undefined}
+        leadFiles={leadFiles}
+        onUploadLeadFiles={canEdit ? uploadCategory("document") : undefined}
         uploadingCategory={uploadingCategory}
         onTabChange={handleTabChange}
         advanceTab={advanceTab}

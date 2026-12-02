@@ -27,7 +27,6 @@ import { procurementStatus } from "@/helpers/procurement";
 import { formatDate, slaStatus } from "@/helpers/dateTimeHelpers";
 import { fetchProcurementBoard } from "@/slices/procurementSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { formatCurrency } from "@/utils/formatCurrency";
 
 export default function ProcurementPage() {
   const dispatch = useAppDispatch();
@@ -94,7 +93,6 @@ export default function ProcurementPage() {
                   <th>Job</th>
                   <th>Entered</th>
                   <th>SLA</th>
-                  <th>Value (inc GST)</th>
                   <th>Where it is</th>
                 </tr>
               </thead>
@@ -119,7 +117,6 @@ export default function ProcurementPage() {
                           <span className="row-meta">Moved on</span>
                         )}
                       </td>
-                      <td>{job.acceptedValue !== null && job.acceptedValue !== undefined ? formatCurrency(job.acceptedValue) : "-"}</td>
                       <td>
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </td>

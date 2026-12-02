@@ -52,7 +52,6 @@ const CUSTOM_APPROVAL = "__custom";
 import { checklistSummary, statusBlockers } from "@/helpers/checklist";
 import { formatDate, slaStatus, timeAgo } from "@/helpers/dateTimeHelpers";
 import { useNotifications } from "@/hooks/useNotifications";
-import { formatCurrency } from "@/utils/formatCurrency";
 
 const CHECKLIST_ICONS = { dnsp: Plug, da: Building2, finance: Landmark };
 
@@ -207,7 +206,7 @@ export default function ApprovalWorkflow({
   // Why the open checklist's status cannot be saved yet ("Attach the approval evidence to mark this as Approved.").
   const statusProblems = section ? statusBlockers(section, checklist[section.key] ?? {}, ctx) : [];
 
-  /** Submit: send this approval's answers now. Resolves false when they could not be saved. */
+  /** Save & continue: send this approval's answers now. Resolves false when they could not be saved. */
   const submitChecklist = async () => {
     if (!section || !onSaveChecklist) return true;
     if (statusProblems.length) {
@@ -217,7 +216,7 @@ export default function ApprovalWorkflow({
     setSavingChecklist(true);
     try {
       await onSaveChecklist(section.key);
-      notify(`${section.tab} submitted`);
+      notify(`${section.tab} saved`);
       return true;
     } catch (err) {
       notifyError(typeof err === "string" ? err : err?.message || "The checklist could not be saved.");
@@ -475,18 +474,13 @@ export default function ApprovalWorkflow({
               onResolveRejection={onResolveRejection ? setResolving : null}
               upload={onUpload}
             />
-            {/* Each approval is its own form: Submit sends it, and the next one
-                opens whether or not this one is finished. */}
+            {/* Each approval is its own form: Save sends it (the save bar), and the
+                next one opens whether or not this one is finished. */}
             <div style={{ marginTop: 16, display: "flex", gap: 8, flexWrap: "wrap" }}>
               {nextChecklist ? (
-                <ContinueButton verb={checklistEditable ? "Submit & continue" : "Continue"} nextLabel={nextChecklist.section.tab} onContinue={checklistEditable ? submitChecklist : undefined} onDone={() => setTab(nextChecklist.section.key)} />
+                <ContinueButton verb={checklistEditable ? "Save & continue" : "Continue"} nextLabel={nextChecklist.section.tab} onContinue={checklistEditable ? submitChecklist : undefined} onDone={() => setTab(nextChecklist.section.key)} />
               ) : (
                 <>
-                  {checklistEditable ? (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={submitChecklist} disabled={savingChecklist}>
-                      {savingChecklist ? "Submitting…" : `Submit ${section.tab}`}
-                    </button>
-                  ) : null}
                   {/* The last approval form: the stage's way out. */}
                     </>
               )}
@@ -505,7 +499,6 @@ export default function ApprovalWorkflow({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 6 }}>
           <span className="row-meta">
             {job.number} · {job.customer}
-            {job.acceptedValue !== null && job.acceptedValue !== undefined ? ` · ${formatCurrency(job.acceptedValue)} inc GST accepted` : ""}
           </span>
           <span style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <Badge tone={status.tone}>{status.label}</Badge>
@@ -521,7 +514,7 @@ export default function ApprovalWorkflow({
     <Card
       title={`${job.number} · ${job.customer}`}
       icon={<SquareCheckBig size={16} />}
-      sub={[job.site, job.acceptedValue !== null && job.acceptedValue !== undefined ? `${formatCurrency(job.acceptedValue)} inc GST accepted` : null, job.salesperson?.name ? `${job.salesperson.name} (sales)` : null]
+      sub={[job.site, job.salesperson?.name ? `${job.salesperson.name} (sales)` : null]
         .filter(Boolean)
         .join(" · ")}
       actions={

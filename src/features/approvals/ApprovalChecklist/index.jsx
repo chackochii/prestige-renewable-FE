@@ -13,7 +13,7 @@
 import { useMemo } from "react";
 import ChecklistForm from "@/components/ChecklistForm";
 import { dnspNetworkOptions, useDnspNetworks } from "@/hooks/useDnspNetworks";
-import { answersOf, approvalContext, checklistOf, financeNeedsReview, financeSummaryRows, paysByFinance, recordedNmi } from "@/helpers/approvalChecklist";
+import { answersOf, approvalContext, checklistOf, financeNeedsReview, financeSummaryRows, jobIncludes, paysByFinance, recordedNmi } from "@/helpers/approvalChecklist";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { FINANCE_LODGED_STATUSES, financeProductsFor } from "@/constants/approvalChecklists";
 import { approvalLabel } from "@/helpers/requiredApprovals";
@@ -23,11 +23,14 @@ const NOT_RECORDED = "Not recorded on the job";
 /** What an auto-filled item shows, as [label, value, missingText?] rows from the job record. */
 function approvalAutoRows(source, job, checklist) {
   const system = job.system ?? {};
+  // Only the systems the job includes - a battery-only job has no panels row.
+  const has = jobIncludes(job);
   const systemRows = [
-    ["System size", system.sizeKw ? `${system.sizeKw} kW` : null, NOT_RECORDED],
-    ["Panels", system.panels, NOT_RECORDED],
-    ["Inverter", system.inverter, NOT_RECORDED],
-    ["Battery", system.battery ?? "None"],
+    ...(has.solar ? [["System size", system.sizeKw ? `${system.sizeKw} kW` : null, NOT_RECORDED]] : []),
+    ...(has.solar ? [["Panels", system.panels, NOT_RECORDED]] : []),
+    ...(has.solar || system.hybrid || system.inverter ? [["Inverter", system.inverter, NOT_RECORDED]] : []),
+    ...(has.battery || system.battery ? [["Battery", system.battery, NOT_RECORDED]] : []),
+    ...(has.ev || system.otherEquipment ? [["EV Charger / Other Equipment", system.otherEquipment, NOT_RECORDED]] : []),
   ];
   switch (source) {
     case "customer":
