@@ -24,7 +24,6 @@ import { approvalItems, approvalProgress, approvalSla, approvalStatus, approvalT
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { fetchApprovalsBoard } from "@/slices/approvalsSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { formatCurrency } from "@/utils/formatCurrency";
 
 // The summary cards: each filters the table to its jobs (the API's `filter`); `count` is its key in the API's counts.
 const CARDS = [
@@ -132,7 +131,6 @@ export default function ApprovalsPage() {
                         <div className="row-title">{job.number}</div>
                         <div className="row-meta">
                           {job.customer}
-                          {job.acceptedValue !== null && job.acceptedValue !== undefined ? ` · ${formatCurrency(job.acceptedValue)} inc GST` : ""}
                         </div>
                       </td>
                       <td>{job.salesperson?.name ?? <span className="row-meta">-</span>}</td>

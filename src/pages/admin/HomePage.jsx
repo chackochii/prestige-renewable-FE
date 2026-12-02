@@ -1,22 +1,21 @@
 // Home: a quiet view of the business unit — what is live, what is yours, what is late.
+// Counts only: no dollar figures.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bell, Briefcase, CircleDollarSign, History, Sparkles, Target, TrendingUp, TriangleAlert, UserCheck } from "lucide-react";
+import { Bell, Briefcase, CircleCheck, History, Layers, Target, TriangleAlert, UserCheck } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import StatCard from "@/components/StatCard";
 import Card from "@/components/Card";
-import Avatar from "@/components/Avatar";
 import Alert from "@/components/Alert";
 import LoadingState from "@/components/LoadingState";
 import WaitingFor from "@/features/dashboard/WaitingFor";
-import { oppTitle, oppValue } from "@/helpers/opportunity";
-import { waitingForCount, waitingForGroups } from "@/helpers/waitingFor";
+import { oppTitle } from "@/helpers/opportunity";
+import { waitingForGroups } from "@/helpers/waitingFor";
 import { boardPathFor, enabledStagesFor, stageById } from "@/constants/stages";
 import { PERMISSIONS } from "@/constants/permissions";
 import { isOverdue, periodStart, slaStatus, timeAgo } from "@/helpers/dateTimeHelpers";
 import { approvalTimers } from "@/helpers/approvals";
-import { formatCurrency } from "@/utils/formatCurrency";
 import { firstName } from "@/utils/text";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
@@ -24,12 +23,6 @@ import { useOpportunities } from "@/hooks/useOpportunities";
 import { useUnitUsers } from "@/hooks/useUnitUsers";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchRaisedRequests } from "@/slices/collaborationSlice";
-
-const PERIODS = [
-  { key: "week", label: "This week" },
-  { key: "month", label: "This month" },
-  { key: "quarter", label: "This quarter" },
-];
 
 const TONE_COLOR = { success: "var(--brand)", warning: "var(--warning)", danger: "var(--danger)" };
 
@@ -59,7 +52,6 @@ export default function HomePage() {
   const canReadLeads = hasPermission(PERMISSIONS.LEADS_READ);
   const { items, status, error, ready } = useOpportunities({}, { enabled: canReadLeads });
   const { users, userName } = useUnitUsers();
-  const [period, setPeriod] = useState("month");
 
   // What this person is waiting on from other teams (see the Waiting For card).
   useEffect(() => {
@@ -70,17 +62,13 @@ export default function HomePage() {
     const active = items.filter((o) => o.lifecycle === "Active");
     const leads = active.filter((o) => Number(o.stage) === 1);
     const pipeline = active.filter((o) => Number(o.stage) >= 2);
-    const pipelineValue = pipeline.reduce((s, o) => s + oppValue(o), 0);
     const overdue = active.filter((o) => isOverdue(o.slaDueAt));
-    const overdueValue = overdue.reduce((s, o) => s + oppValue(o), 0);
     const mine = active.filter((o) => owners(o).includes(user.id));
     // The week / month / quarter as the unit counts it, not the viewer's browser.
-    const since = periodStart(period, unit?.timezone);
+    const since = periodStart("month", unit?.timezone);
     const closed = items.filter(
       (o) => ["Won", "Closed"].includes(o.lifecycle) && new Date(o.closedAt || o.updatedAt) >= since,
     );
-    const closedValue = closed.reduce((s, o) => s + (Number(o.acceptedValue) || 0), 0);
-    const onSchedule = pipelineValue > 0 ? Math.max(0, Math.min(100, Math.round(((pipelineValue - overdueValue) / pipelineValue) * 100))) : 100;
     const byStage = enabledStagesFor(unit).map((s) => ({
       ...s,
       count: active.filter((o) => Number(o.stage) === s.id).length,
@@ -90,28 +78,6 @@ export default function HomePage() {
       const tone = slaStatus(o.slaDueAt).tone;
       health[tone === "neutral" ? "success" : tone] += 1;
     });
-    const reps = new Map();
-    items.forEach((o) => {
-      const repId = o.salespersonId;
-      if (!repId) return;
-      if (!reps.has(repId)) reps.set(repId, { id: repId, pipelineVal: 0, won: 0, lost: 0, wonValue: 0, total: 0 });
-      const r = reps.get(repId);
-      r.total += 1;
-      if (o.lifecycle === "Active" && Number(o.stage) >= 2) r.pipelineVal += oppValue(o);
-      if (["Won", "Closed"].includes(o.lifecycle)) {
-        r.won += 1;
-        r.wonValue += Number(o.acceptedValue) || 0;
-      }
-      if (o.lifecycle === "Lost") r.lost += 1;
-    });
-    const team = [...reps.values()]
-      .map((r) => ({
-        ...r,
-        name: userName(r.id) || "Unknown",
-        winRate: r.won + r.lost ? Math.round((r.won / (r.won + r.lost)) * 100) : null,
-        avgDeal: r.won ? r.wonValue / r.won : 0,
-      }))
-      .sort((a, b) => b.pipelineVal - a.pipelineVal);
     const activity = [...items].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 7);
     const attention = [
       ...overdue.map((o) => ({
@@ -164,10 +130,9 @@ export default function HomePage() {
       requests: raisedRequests,
       user,
     });
-    return { active, leads, pipeline, pipelineValue, overdue, overdueValue, mine, closed, closedValue, onSchedule, byStage, health, team, activity, attention, waiting };
-  }, [items, user, unit, period, userName, raisedRequests]);
+    return { active, leads, pipeline, overdue, mine, closed, byStage, health, activity, attention, waiting };
+  }, [items, user, unit, userName, raisedRequests]);
 
-  const periodLabel = PERIODS.find((p) => p.key === period)?.label.toLowerCase();
   const healthTotal = Math.max(1, data.health.success + data.health.warning + data.health.danger);
   const donut = {
     background: `conic-gradient(var(--brand) 0 ${(data.health.success / healthTotal) * 360}deg, var(--warning) ${(data.health.success / healthTotal) * 360}deg ${((data.health.success + data.health.warning) / healthTotal) * 360}deg, var(--danger) ${((data.health.success + data.health.warning) / healthTotal) * 360}deg 360deg)`,
@@ -178,7 +143,6 @@ export default function HomePage() {
     <>
       <PageHeader
         title={`Good Day, ${firstName(user.name)}`}
-        description={`Here’s what’s happening at ${unit?.name} today.`}
         actions={
           hasPermission(PERMISSIONS.LEADS_CREATE) ? (
             <Link className="btn btn-primary" to="/leads/new">
@@ -197,110 +161,44 @@ export default function HomePage() {
         </Alert>
       ) : null}
 
-      {canReadLeads ? (
-        <div className="hero-forecast">
-          <div className="hero-top">
-            <span className="hero-eyebrow">
-              <Sparkles size={13} /> Pipeline · {unit?.name}
-            </span>
-            <div className="segmented">
-              {PERIODS.map((p) => (
-                <button key={p.key} type="button" className={period === p.key ? "active" : ""} onClick={() => setPeriod(p.key)}>
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="hero-value-row">
-            <span className="hero-value">{formatCurrency(data.pipelineValue)}</span>
-            {data.overdue.length ? (
-              <span className="hero-delta">
-                <TriangleAlert size={13} /> {data.overdue.length} at risk
-              </span>
-            ) : (
-              <span className="hero-delta">
-                <TrendingUp size={13} /> all on track
-              </span>
-            )}
-          </div>
-          <div className="hero-caption">
-            Across {data.pipeline.length} qualified opportunit{data.pipeline.length === 1 ? "y" : "ies"} · {data.onSchedule}% of value on schedule
-          </div>
-          <div className="hero-track">
-            <i style={{ width: `${data.onSchedule}%` }} />
-          </div>
-          <div className="hero-chips">
-            <div className="hero-chip">
-              <div className="hc-label">
-                <span className="dot" style={{ background: "#7ef0c2" }} /> Closed {periodLabel}
-              </div>
-              <div className="hc-value">{formatCurrency(data.closedValue)}</div>
-            </div>
-            <div className="hero-chip">
-              <div className="hc-label">
-                <span className="dot" style={{ background: "#ffb4a2" }} /> Past SLA
-              </div>
-              <div className="hc-value">{formatCurrency(data.overdueValue)}</div>
-            </div>
-            <div className="hero-chip">
-              <div className="hc-label">
-                <span className="dot" style={{ background: "#c4b5fd" }} /> Leads to Qualify
-              </div>
-              <div className="hc-value">{data.leads.length}</div>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
       <div className="stats">
         <StatCard
           icon={<Briefcase size={17} />}
           label="Leads to Qualify"
           value={data.leads.length}
-          hint={canReadLeads ? <Link to="/leads">Open leads</Link> : "In this unit"}
+          hint={canReadLeads ? <Link to="/leads">Open leads</Link> : null}
           style={{ "--i": 0 }}
         />
-        <StatCard icon={<UserCheck size={17} />} label="My Work" value={data.mine.length} hint="Assigned to you right now" style={{ "--i": 1 }} />
-        <StatCard
-          icon={<TriangleAlert size={17} />}
-          label="Past SLA"
-          value={data.overdue.length}
-          hint={data.overdue.length ? "Needs a decision or a chase" : "All on time"}
-          style={{ "--i": 2 }}
-        />
-        <StatCard
-          icon={<CircleDollarSign size={17} />}
-          label="Closed Value"
-          value={formatCurrency(data.closedValue)}
-          hint={`${data.closed.length} job${data.closed.length === 1 ? "" : "s"}, ${periodLabel}`}
-          style={{ "--i": 3 }}
-        />
+        <StatCard icon={<Layers size={17} />} label="Active Jobs" value={data.pipeline.length} style={{ "--i": 1 }} />
+        <StatCard icon={<UserCheck size={17} />} label="My Work" value={data.mine.length} style={{ "--i": 2 }} />
+        <StatCard icon={<TriangleAlert size={17} />} label="Past SLA" value={data.overdue.length} style={{ "--i": 3 }} />
+        <StatCard icon={<CircleCheck size={17} />} label="Closed This Month" value={data.closed.length} style={{ "--i": 4 }} />
       </div>
 
       <div className="grid-2">
         <div>
-          <Card title="Pipeline by Stage" sub="Active records per stage. Leads to Approvals are on the Lead Board, Procurement onwards on the Jobs Board.">
-            <div className="stage-list">
-              {data.byStage.map((s, i) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={`stage-row${s.count ? "" : " stage-empty"}`}
-                  style={{ "--i": i }}
-                  title={`${s.label} · open in the ${boardPathFor(s.id) === "/leads" ? "Lead Board" : "Jobs Board"}`}
-                  onClick={() => navigate(`${boardPathFor(s.id)}?stage=${s.id}`)}
-                >
-                  <span className="stage-label">{s.short}</span>
-                  <span className="stage-track">
-                    <i style={{ width: `${(s.count / maxStage) * 100}%` }} />
-                  </span>
-                  <span className="stage-count">{s.count}</span>
-                </button>
-              ))}
-            </div>
+          <Card title="Needs Attention">
+            {data.attention.length === 0 ? (
+              <p className="lede">Nothing needs attention right now.</p>
+            ) : (
+              <div className="attn-list">
+                {data.attention.map((a) => (
+                  <button key={a.id} type="button" className="attn-row" onClick={() => navigate(`/opportunities/${a.oppId}`)}>
+                    <div className="attn-row-top">
+                      <span className="attn-title">
+                        <span className="attn-dot" style={{ background: TONE_COLOR[a.tone] }} />
+                        {a.title}
+                      </span>
+                      <Target size={13} style={{ color: "var(--muted)" }} />
+                    </div>
+                    <div className="attn-meta">{a.meta}</div>
+                    <div className="attn-cta">{a.cta} →</div>
+                  </button>
+                ))}
+              </div>
+            )}
           </Card>
-
-          <Card title="My Queue" sub="Items you own, with SLA status." style={{ marginTop: 20 }}>
+          <Card title="My Queue" style={{ marginTop: 20 }}>
             {data.mine.length === 0 ? (
               <p className="lede">Nothing assigned to you in this unit.</p>
             ) : (
@@ -323,83 +221,33 @@ export default function HomePage() {
             )}
           </Card>
 
-          {data.team.length ? (
-            <Card title="Team Performance" sub={`${data.team.length} Member${data.team.length === 1 ? "" : "s"}. Sorted by Open Pipeline`} style={{ marginTop: 20 }}>
-              <div className="table-wrap">
-                <table className="table stack">
-                  <thead>
-                    <tr>
-                      <th>Sales Team Member</th>
-                      <th>Pipeline</th>
-                      <th>Closed</th>
-                      <th>Win rate</th>
-                      <th>Avg deal</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.team.map((r) => (
-                      <tr key={r.id}>
-                        <td data-label="Sales Team Member">
-                          <div className="cell-with-avatar">
-                            <Avatar name={r.name} size={30} />
-                            <span className="row-title">{r.name}</span>
-                          </div>
-                        </td>
-                        <td data-label="Pipeline">{formatCurrency(r.pipelineVal)}</td>
-                        <td data-label="Closed">{formatCurrency(r.wonValue)}</td>
-                        <td data-label="Win rate">
-                          {r.winRate == null ? (
-                            <span className="row-meta">No decided deals</span>
-                          ) : (
-                            <div className="table-progress">
-                              <span className="tp-track">
-                                <i style={{ width: `${r.winRate}%`, background: r.winRate >= 50 ? "var(--success)" : "var(--warning)" }} />
-                              </span>
-                              <span className="tp-val">{r.winRate}%</span>
-                            </div>
-                          )}
-                        </td>
-                        <td data-label="Avg deal">{r.avgDeal ? formatCurrency(r.avgDeal) : "-"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          ) : null}
-
-          <WaitingFor groups={data.waiting} total={waitingForCount(data.waiting)} timeZone={unit?.timezone} />
-
-          <Card
-            title="Needs Attention"
-            sub="Ranked by urgency: SLA breaches, overdue next actions and potential clients awaiting handoff."
-            style={{ marginTop: 20 }}
-          >
-            {data.attention.length === 0 ? (
-              <p className="lede">Nothing needs attention right now.</p>
-            ) : (
-              <div className="attn-list">
-                {data.attention.map((a) => (
-                  <button key={a.id} type="button" className="attn-row" onClick={() => navigate(`/opportunities/${a.oppId}`)}>
-                    <div className="attn-row-top">
-                      <span className="attn-title">
-                        <span className="attn-dot" style={{ background: TONE_COLOR[a.tone] }} />
-                        {a.title}
-                      </span>
-                      <Target size={13} style={{ color: "var(--muted)" }} />
-                    </div>
-                    <div className="attn-meta">{a.meta}</div>
-                    <div className="attn-cta">{a.cta} →</div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </Card>
+          <WaitingFor groups={data.waiting} timeZone={unit?.timezone} />
 
         </div>
 
         <div>
-          <Card title="Pipeline Health" sub="Active opportunities by SLA status.">
+          <Card title="Pipeline by Stage">
+            <div className="stage-list">
+              {data.byStage.map((s, i) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`stage-row${s.count ? "" : " stage-empty"}`}
+                  style={{ "--i": i }}
+                  title={`${s.label} · open in the ${boardPathFor(s.id) === "/leads" ? "Lead Board" : "Jobs Board"}`}
+                  onClick={() => navigate(`${boardPathFor(s.id)}?stage=${s.id}`)}
+                >
+                  <span className="stage-label">{s.short}</span>
+                  <span className="stage-track">
+                    <i style={{ width: `${(s.count / maxStage) * 100}%` }} />
+                  </span>
+                  <span className="stage-count">{s.count}</span>
+                </button>
+              ))}
+            </div>
+          </Card>
+
+          <Card title="Pipeline Health" style={{ marginTop: 20 }}>
             {data.pipeline.length === 0 ? (
               <p className="lede">No qualified opportunities in the pipeline yet.</p>
             ) : (
@@ -428,7 +276,7 @@ export default function HomePage() {
             )}
           </Card>
 
-          <Card title="Latest Activity" sub="Most recently updated records in this unit." style={{ marginTop: 20 }}>
+          <Card title="Latest Activity" style={{ marginTop: 20 }}>
             {data.activity.length === 0 ? (
               <p className="lede">No activity recorded yet.</p>
             ) : (
@@ -457,7 +305,7 @@ export default function HomePage() {
             )}
           </Card>
           {users.length === 0 && ready ? (
-            <Card title="Your Team" sub="Nobody else is assigned to this unit yet." style={{ marginTop: 20 }}>
+            <Card title="Your Team" style={{ marginTop: 20 }}>
               <p className="lede" style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <Bell size={14} /> Add people in Administration to start assigning work.
               </p>

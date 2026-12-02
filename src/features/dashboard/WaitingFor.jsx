@@ -18,7 +18,7 @@ const TEAM_ICONS = {
   procurement: ShoppingCart,
 };
 
-export default function WaitingFor({ groups = [], timeZone, total = 0 }) {
+export default function WaitingFor({ groups = [], timeZone }) {
   const [collapsed, setCollapsed] = useState([]);
   // Opening a row shows what is known about the handoff here, rather than
   // sending someone into the module to piece it together.
@@ -30,7 +30,6 @@ export default function WaitingFor({ groups = [], timeZone, total = 0 }) {
     <Card
       title="Awaiting Action"
       icon={<Hourglass size={16} />}
-      sub={total ? `${total} handoff${total === 1 ? "" : "s"} with another team.` : undefined}
       actions={
         <Link to="/requests" className="enquiry-link">
           View all →

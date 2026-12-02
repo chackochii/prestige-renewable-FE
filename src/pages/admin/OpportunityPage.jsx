@@ -34,7 +34,6 @@ import { canAdvanceFrom, stageHiddenReason, viewableStages } from "@/helpers/sta
 import { advanceState } from "@/helpers/stageTransition";
 import { dateIsoInZone, slaStatus } from "@/helpers/dateTimeHelpers";
 import { useMinDate } from "@/hooks/useMinDate";
-import { formatCurrency } from "@/utils/formatCurrency";
 import { joinAddress } from "@/utils/text";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { advanceStage, clearSelected, deleteLead, fetchOpportunity, fetchOpportunityQuote } from "@/slices/leadsSlice";
@@ -131,7 +130,6 @@ export default function OpportunityPage() {
   const stageHidden = stageHiddenReason(user, viewing);
   const sla = slaStatus(opp.slaDueAt);
   const life = lifecycleMeta(opp.lifecycle);
-  const value = Number(opp.acceptedValue) || Number(opp.estimatedValue) || 0;
   const timeZone = unit?.timezone;
 
   // Leaving estimation is a hand-over, not a bare stage move: the header
@@ -181,8 +179,6 @@ export default function OpportunityPage() {
           <h1>{oppTitle(opp)}</h1>
           <div className="meta-row">
             <span>{joinAddress(opp.siteLine1, `${opp.siteSuburb || ""} ${opp.siteState || ""} ${opp.sitePostcode || ""}`.trim()) || "No site yet"}</span>
-            {/* acceptedValue / estimatedValue are stored without GST (prestige-be exGstTotalOf). */}
-            <span>{formatCurrency(value)} ex GST</span>
             <Badge tone={life.tone}>{life.label}</Badge>
             <Badge tone={sla.tone}>{sla.label}</Badge>
             {opp.variationPending ? <Badge tone="warning">Variation pending</Badge> : null}

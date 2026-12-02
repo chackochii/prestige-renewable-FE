@@ -38,6 +38,7 @@ export default function NewLeadPage() {
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
   const [billFiles, setBillFiles] = useState([]);
+  const [leadFiles, setLeadFiles] = useState([]);
   // No job-history box on capture any more: "Initial Requirements & Comments" carries that.
   const historyNotes = [];
 
@@ -56,6 +57,7 @@ export default function NewLeadPage() {
   };
 
   const addBills = (files) => setBillFiles((prev) => [...prev, ...files]);
+  const addLeadFiles = (files) => setLeadFiles((prev) => [...prev, ...files]);
 
 
   const submit = async (e) => {
@@ -134,7 +136,10 @@ export default function NewLeadPage() {
       }
       // Bills are captured before the lead exists — upload them best-effort
       // once it's saved, without blocking navigation.
-      const uploads = billFiles.map((file) => ({ file, category: "bill" }));
+      const uploads = [
+        ...billFiles.map((file) => ({ file, category: "bill" })),
+        ...leadFiles.map((file) => ({ file, category: "document" })),
+      ];
       for (const { file, category } of uploads) {
         try {
           await dispatch(uploadOpportunityAttachment({ id: created.id, category, file })).unwrap();
@@ -186,6 +191,8 @@ export default function NewLeadPage() {
           minDate={todayIso(unit?.timezone)}
           billFiles={billFiles.map((f, i) => ({ id: `bill-${i}`, filename: f.name }))}
           onUploadBills={addBills}
+          leadFiles={leadFiles.map((f, i) => ({ id: `doc-${i}`, filename: f.name }))}
+          onUploadLeadFiles={addLeadFiles}
         />
 
         {errorList.length ? (

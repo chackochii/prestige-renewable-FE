@@ -51,7 +51,7 @@ export function leadMandatoryItems(opp, { billCount = 0 } = {}) {
       key: "contactDetails",
       label: "Phone & email",
       value: [opp.customerPhone, opp.customerEmail].filter(Boolean).join(" · "),
-      done: filled(opp.customerPhone) && filled(opp.customerEmail),
+      done: true, // optional
     },
     { key: "address", label: "Site address", value: address, done: filled(opp.siteLine1) && filled(opp.sitePostcode) },
     {

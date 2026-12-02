@@ -58,7 +58,6 @@ export const JOB_STATUS_OPTIONS = [
   { key: "blocked", label: "Blocked" },
   { key: "requote", label: "Re-quote" },
   { key: "variation", label: "Variation" },
-  { key: "referral", label: "Referral" },
   { key: "none", label: "No status" },
 ];
 
@@ -98,9 +97,6 @@ export function jobStatus(opp, { userName } = {}) {
 
   if (opp?.variationPending)
     return { key: "variation", label: "Variation", tone: "warning", title: "A variation is waiting to be checked" };
-
-  if (opp?.leadSource === "referrer")
-    return { key: "referral", label: "Referral", tone: "neutral", title: "Introduced by a referrer" };
 
   return null;
 }
