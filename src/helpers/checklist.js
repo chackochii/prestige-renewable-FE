@@ -16,7 +16,9 @@
 //                  a group whose value comes from elsewhere (the finance
 //                  application's NMI); undefined means it only shows something
 
-export const blank = (value) => value === undefined || value === null || String(value).trim() === "";
+import { todayIso } from "@/helpers/dateTimeHelpers";
+
+export const blank =(value) => value === undefined || value === null || String(value).trim() === "";
 export const hasFiles = (value) => Array.isArray(value) && value.length > 0;
 
 /** An NMI is 10 letters or digits, 11 with its checksum digit; spaces are ignored. */
@@ -61,11 +63,12 @@ export function shownBy(entry, answers) {
   return Array.isArray(value) ? value.some((choice) => values.includes(choice)) : values.includes(value);
 }
 
-/** Today as yyyy-mm-dd, in local time - the latest an approval date can be. */
-export const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-};
+/**
+ * Today as yyyy-mm-dd where the unit works - the latest an approval date can
+ * be. The unit's date, not the browser's: someone in India working a Sydney
+ * unit after about 6:30 pm IST was told the unit's today was in the future.
+ */
+export const today = () => todayIso();
 
 /**
  * What is wrong with a date answer, or "": `noFuture` dates cannot be after
