@@ -28,13 +28,12 @@ import { APPROVALS_STAGE } from "@/constants/approvals";
 import ProposalStagePanel from "@/features/proposals/ProposalStagePanel";
 import { PROPOSAL_STAGE_ID } from "@/helpers/proposals";
 import { PROCUREMENT_STAGE } from "@/constants/procurement";
-import { enabledStagesFor, lifecycleMeta, nextStageFor, stageById } from "@/constants/stages";
+import { boardPathFor, enabledStagesFor, lifecycleMeta, nextStageFor, stageById } from "@/constants/stages";
 import { PERMISSIONS } from "@/constants/permissions";
 import { canAdvanceFrom, stageHiddenReason, viewableStages } from "@/helpers/stageAccess";
 import { advanceState } from "@/helpers/stageTransition";
 import { dateIsoInZone, slaStatus } from "@/helpers/dateTimeHelpers";
 import { useMinDate } from "@/hooks/useMinDate";
-import { formatCurrency } from "@/utils/formatCurrency";
 import { joinAddress } from "@/utils/text";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { advanceStage, clearSelected, deleteLead, fetchOpportunity, fetchOpportunityQuote } from "@/slices/leadsSlice";
@@ -131,7 +130,6 @@ export default function OpportunityPage() {
   const stageHidden = stageHiddenReason(user, viewing);
   const sla = slaStatus(opp.slaDueAt);
   const life = lifecycleMeta(opp.lifecycle);
-  const value = Number(opp.acceptedValue) || Number(opp.estimatedValue) || 0;
   const timeZone = unit?.timezone;
 
   // Leaving estimation is a hand-over, not a bare stage move: the header
@@ -171,8 +169,8 @@ export default function OpportunityPage() {
 
   return (
     <div ref={pageRef}>
-      <Link to={current === 1 ? "/leads" : "/pipeline"} className="btn btn-ghost btn-sm" style={{ marginBottom: 16 }}>
-        {current === 1 ? "Leads" : "Jobs Board"}
+      <Link to={boardPathFor(current)} className="btn btn-ghost btn-sm" style={{ marginBottom: 16 }}>
+        {boardPathFor(current) === "/leads" ? "Lead Board" : "Jobs Board"}
       </Link>
 
       <div className="opp-hero">
@@ -181,8 +179,6 @@ export default function OpportunityPage() {
           <h1>{oppTitle(opp)}</h1>
           <div className="meta-row">
             <span>{joinAddress(opp.siteLine1, `${opp.siteSuburb || ""} ${opp.siteState || ""} ${opp.sitePostcode || ""}`.trim()) || "No site yet"}</span>
-            {/* acceptedValue / estimatedValue are stored without GST (prestige-be exGstTotalOf). */}
-            <span>{formatCurrency(value)} ex GST</span>
             <Badge tone={life.tone}>{life.label}</Badge>
             <Badge tone={sla.tone}>{sla.label}</Badge>
             {opp.variationPending ? <Badge tone="warning">Variation pending</Badge> : null}

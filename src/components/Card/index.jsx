@@ -1,6 +1,7 @@
-// Surface card with optional title, icon and sub-copy.
+// Surface card with optional title and icon. `sub` is accepted but not shown,
+// so cards stay uncluttered.
 
-export default function Card({ title, sub, icon, children, pad = true, className = "", style, actions }) {
+export default function Card({ title, icon, children, pad = true, className = "", style, actions }) {
   return (
     <section className={`card ${className}`.trim()} style={style}>
       <div className={pad ? "card-pad" : undefined}>
@@ -13,7 +14,6 @@ export default function Card({ title, sub, icon, children, pad = true, className
             {actions ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{actions}</div> : null}
           </div>
         ) : null}
-        {sub ? <p className="sub">{sub}</p> : null}
         {children}
       </div>
     </section>

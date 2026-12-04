@@ -1,12 +1,13 @@
-// Quotes: every opportunity at or past the proposal stage, with its value —
-// 12 to a page with numbered pages below, newest first, searchable, with the
-// quote file to download on each row. The figures on the cards are worked out
-// by the API across every quote, not just the page on screen; the search and
-// the page are kept in the URL.
+// Quotes: by default only the quotes not yet accepted - jobs at the Lead and
+// Estimation stages. A search looks through every quote, whatever its stage.
+// A row opens the quote itself (LeadQuotePage), not the job's current stage.
 
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CircleCheck, Download, Receipt, Search } from "lucide-react";
+import { Download, Plus, Receipt, Search } from "lucide-react";
+import NewQuoteModal from "@/features/pipeline/NewQuoteModal";
+import { PERMISSIONS } from "@/constants/permissions";
+import { useAuth } from "@/hooks/useAuth";
 import PageHeader from "@/components/PageHeader";
 import StatCard from "@/components/StatCard";
 import Badge from "@/components/Badge";
@@ -26,8 +27,8 @@ import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { useNotifications } from "@/hooks/useNotifications";
 import { downloadJobQuote } from "@/helpers/quoteDownload";
 
-/** A quote exists from the proposal stage on. */
-const PROPOSAL_STAGE = 3;
+/** The default view stops at Estimation: after it the quote has been accepted / handed over. */
+const LAST_OPEN_STAGE = 2;
 
 export default function QuotesPage() {
   const navigate = useNavigate();
@@ -36,8 +37,11 @@ export default function QuotesPage() {
   const { search, setSearch, term } = useUrlSearch();
   const [page, setPage] = usePageParam(term);
   const [downloading, setDownloading] = useState(null);
+  // "New quote": pick a lead with an electricity bill uploaded and open its quote.
+  const [picking, setPicking] = useState(false);
+  const canQuote = useAuth().hasPermission(PERMISSIONS.ESTIMATION_UPDATE);
   const { items: rows, error, ready, loading, total, totals } = useOpportunities(
-    { minStage: PROPOSAL_STAGE, totals: 1, ...(term ? { search: term } : {}) },
+    { hasQuote: 1, totals: 1, ...(term ? { search: term } : { maxStage: LAST_OPEN_STAGE }) },
     { page, pageSize: PAGE_SIZE },
   );
 
@@ -55,21 +59,24 @@ export default function QuotesPage() {
 
   return (
     <>
-      <PageHeader title="Quotes" description="Every job with a proposal, newest first. Open a job to see its quote and progress." />
+      <PageHeader
+        title="Quotes"
+        actions={
+          canQuote ? (
+            <button type="button" className="btn btn-primary" onClick={() => setPicking(true)} title="Quote a lead from its uploaded electricity bill">
+              <Plus size={16} /> New quote
+            </button>
+          ) : null
+        }
+      />
+      {picking ? <NewQuoteModal onClose={() => setPicking(false)} /> : null}
       <div className="stats">
         <StatCard
           icon={<Receipt size={17} />}
-          label="Quoted (ex GST)"
+          label={term ? "Matching quotes (ex GST)" : "Open quotes (ex GST)"}
           value={formatCurrency(totals?.value ?? 0)}
           hint={`${totals?.count ?? 0} live quote${totals?.count === 1 ? "" : "s"}`}
           style={{ "--i": 0 }}
-        />
-        <StatCard
-          icon={<CircleCheck size={17} />}
-          label="Accepted (ex GST)"
-          value={formatCurrency(totals?.acceptedValue ?? 0)}
-          hint={`${totals?.acceptedCount ?? 0} accepted`}
-          style={{ "--i": 1 }}
         />
       </div>
       {error ? <Alert tone="danger">{error}</Alert> : null}
@@ -77,7 +84,7 @@ export default function QuotesPage() {
         <div className="table-toolbar">
           <div className="search-wrap" style={{ position: "relative", width: "calc(300px * var(--text-scale))", maxWidth: "100%" }}>
             <Search size={14} style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", opacity: 0.6 }} />
-            <input className="search" style={{ paddingLeft: 30, maxWidth: "none" }} placeholder="Search job or customer" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className="search" style={{ paddingLeft: 30, maxWidth: "none" }} placeholder="Search all quotes" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
         </div>
         {loading && !rows.length ? (
@@ -86,7 +93,7 @@ export default function QuotesPage() {
           term ? (
             <EmptyState title="No quotes match" body="Try another search." />
           ) : (
-            <EmptyState title="No quotes yet" body="Quotes appear once an opportunity reaches the proposal stage." />
+            <EmptyState title="No open quotes" body="Quotes at the Lead and Estimation stages show here. Search to find any other quote." />
           )
         ) : (
           <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
@@ -105,7 +112,7 @@ export default function QuotesPage() {
                 {rows.map((o) => {
                   const life = lifecycleMeta(o.lifecycle);
                   return (
-                    <tr key={o.id} onClick={() => navigate(`/opportunities/${o.id}`)}>
+                    <tr key={o.id} onClick={() => navigate(`/quotes/lead/${o.id}`)}>
                       <td data-label="Job">
                         <OppCell opp={o} />
                       </td>

@@ -1,7 +1,9 @@
 // Small derived values for opportunity records.
 
+/** The customer's name: the business, else the person - the lead number only when no name is recorded. */
 export function oppTitle(opp) {
-  return opp?.customerLegalName || opp?.customerTradingName || opp?.number || "Untitled";
+  const person = [opp?.customerFirstName, opp?.customerLastName].filter(Boolean).join(" ").trim();
+  return opp?.customerLegalName || opp?.customerTradingName || person || opp?.number || "Untitled";
 }
 
 /** Contracted value when accepted, otherwise the salesperson's early sizing. */
@@ -11,6 +13,3 @@ export function oppValue(opp) {
   return accepted || estimated;
 }
 
-export function oppSite(opp) {
-  return [opp?.siteSuburb, opp?.siteState].filter(Boolean).join(" ");
-}
