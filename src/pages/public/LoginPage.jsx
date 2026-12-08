@@ -145,7 +145,7 @@ export default function LoginPage() {
       <section className="login-art">
         <div>
           <Link to="/">
-            <img src="/brand/prestige-logo-wide.png" alt="Prestige Renewable Solutions" style={{ height: 84 }} />
+            <img src="/brand/sydpro-electrical.png" alt="Sydpro Electrical" className="unit-logo-tile" style={{ height: 84 }} />
           </Link>
           <h2>Every job, every stage, one place.</h2>
           <p>

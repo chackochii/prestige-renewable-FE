@@ -112,11 +112,16 @@ function Reveal({ children, delay = 0 }) {
   );
 }
 
+/** The Sydpro logo (a white tile behind it in dark mode, .unit-logo). */
+function Logos() {
+  return <img src="/brand/sydpro-electrical.png" alt="Sydpro Electrical" className="unit-logo" style={{ height: 52 }} />;
+}
+
 export default function LandingPage() {
   return (
     <div className="landing">
       <nav className="landing-nav">
-        <img src="/brand/prestige-logo-light.png" alt="Prestige Renewable Solutions" style={{ height: 52, content: "var(--landing-logo)" }} />
+        <Logos />
         <div className="landing-nav-links">
           <a href="#process">Process</a>
           <a href="#platform">Platform</a>
@@ -223,7 +228,7 @@ export default function LandingPage() {
       </Reveal>
 
       <footer className="landing-footer">
-        <img src="/brand/prestige-logo-light.png" alt="Prestige Renewable Solutions" style={{ height: 52, content: "var(--landing-logo)" }} />
+        <Logos />
         <span>© {new Date().getFullYear()} Prestige · Sales &amp; Delivery</span>
       </footer>
     </div>

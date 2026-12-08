@@ -12,7 +12,7 @@
 
 const LOGOS = {
   prestige: { light: "/brand/prestige-logo-light.png", dark: "/brand/prestige-logo-wide.png", alt: "Prestige Renewable Solutions" },
-  sydpro: { light: "/brand/sydpro-logo.png", dark: "/brand/sydpro-logo.png", alt: "Sydpro Electrical", tileOnDark: true },
+  sydpro: { light: "/brand/sydpro-electrical.png", dark: "/brand/sydpro-electrical.png", alt: "Sydpro Electrical", tileOnDark: true },
 };
 
 /** The brands a unit can trade as, as the API names them (the unit form's choices). */
@@ -31,8 +31,9 @@ export function unitBrand(unit) {
   return /^syd/i.test(key) ? "sydpro" : "prestige";
 }
 
+/** Every screen and PDF shows the Sydpro logo, whichever unit it is for. */
 export function unitLogo(unit, { dark = false } = {}) {
-  const logo = LOGOS[unitBrand(unit)];
+  const logo = LOGOS.sydpro;
   return { src: dark ? logo.dark : logo.light, alt: logo.alt, ...(dark && logo.tileOnDark ? { className: "unit-logo-tile" } : {}) };
 }
 

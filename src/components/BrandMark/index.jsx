@@ -1,6 +1,6 @@
-// The Prestige Renewable mark (public/brand/prestige-mark.png), used wherever the brand shows.
+// The Sydpro logo (public/brand/sydpro-electrical.png, wide), used wherever the brand shows. `size` is its height.
 
-const ICON_URL = "/brand/prestige-mark.png";
+const ICON_URL = "/brand/sydpro-electrical.png";
 
 export default function BrandMark({ size = 36, className = "" }) {
   return (
@@ -8,10 +8,9 @@ export default function BrandMark({ size = 36, className = "" }) {
       src={ICON_URL}
       alt=""
       aria-hidden="true"
-      width={size}
       height={size}
-      className={className}
-      style={{ width: size, height: size, borderRadius: size * 0.3, display: "block", flexShrink: 0 }}
+      className={`unit-logo ${className}`.trim()}
+      style={{ height: size, width: "auto", display: "block", flexShrink: 0 }}
     />
   );
 }
