@@ -29,6 +29,12 @@ export const PERMISSIONS = {
 
   DASHBOARDS_READ: "dashboards.read",
 
+  // Marketing: campaigns (made by the Google Ads sync), their approval and the sync.
+  MARKETING_READ: "marketing.read",
+  MARKETING_UPDATE: "marketing.update",
+  MARKETING_DELETE: "marketing.delete",
+  MARKETING_APPROVE: "marketing.approve",
+
   // Admin → AI skills: the proposal skill, its reference files and calculator settings.
   SKILLS_MANAGE: "skills.manage",
 };

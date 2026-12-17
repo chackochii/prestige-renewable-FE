@@ -26,6 +26,7 @@ import notificationsReducer from "@/slices/notificationsSlice";
 import inboxReducer from "@/slices/inboxSlice";
 import aiSkillsReducer from "@/slices/aiSkillsSlice";
 import energyProposalsReducer from "@/slices/energyProposalsSlice";
+import marketingReducer from "@/slices/marketingSlice";
 
 export const store = configureStore({
   reducer: {
@@ -50,6 +51,7 @@ export const store = configureStore({
     inbox: inboxReducer,
     aiSkills: aiSkillsReducer,
     energyProposals: energyProposalsReducer,
+    marketing: marketingReducer,
   },
 });
 
