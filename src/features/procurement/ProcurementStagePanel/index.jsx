@@ -1,31 +1,26 @@
-// Stage 6 on an opportunity: the same procurement workflow the procurement
-// page shows — the records, the coordinator's checklists and the Green Deal
-// job — in the place people actually work a job. Before the job reaches the
-// stage it says what will happen when it does.
+// Stage 6 on an opportunity: the job's materials — reserve stock from the
+// warehouses nearest the site, request what is missing from Inventory — in
+// the place people actually work a job. Before the job reaches the stage it
+// says what will happen when it does.
 
 import { PackageSearch } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import LoadingState from "@/components/LoadingState";
-import ProcurementWorkflow from "@/features/procurement/ProcurementWorkflow";
-import StageRequestsPanel from "@/features/collaboration/StageRequestsPanel";
+import MaterialsPanel from "@/features/procurement/MaterialsPanel";
 import { PERMISSIONS } from "@/constants/permissions";
 import { PROCUREMENT_STAGE } from "@/constants/procurement";
-import { stageById } from "@/constants/stages";
+import { nextStageFor, stageById } from "@/constants/stages";
 import { useAuth } from "@/hooks/useAuth";
 import { useProcurementJob } from "@/hooks/useProcurementJob";
 import { useNotifications } from "@/hooks/useNotifications";
 import { canAdvanceFrom } from "@/helpers/stageAccess";
-import { nextStageFor } from "@/constants/stages";
 import { advanceStage } from "@/slices/leadsSlice";
 import { useAppDispatch } from "@/store";
 
-const PROCUREMENT_TABS = ["boq", "quote", "variation", "approvals", "po", "history", "requests"];
-
 // onMoved: called once the job has moved on to the next stage from here.
-export default function ProcurementStagePanel({ opp, unit, canEdit = false, onMoved }) {
+export default function ProcurementStagePanel({ opp, unit, onMoved }) {
   const stage = stageById(PROCUREMENT_STAGE.id);
-  const requests = <StageRequestsPanel opp={opp} stage={stage.id} unit={unit} canEdit={canEdit} />;
   const slaDays = unit?.slaDays?.[stage.id];
   const { user, hasPermission } = useAuth();
   const notThereYet = Number(opp?.stage) < PROCUREMENT_STAGE.id;
@@ -33,20 +28,17 @@ export default function ProcurementStagePanel({ opp, unit, canEdit = false, onMo
   const dispatch = useAppDispatch();
   const { notify, error: notifyError } = useNotifications();
   const nextStage = nextStageFor(PROCUREMENT_STAGE.id, unit);
-  // Proceed from PO release: the API checks CL-13 too (procurementBlocker).
+  const job = procurement.job;
+  const canProceed = nextStage !== null && opp.lifecycle === "Active" && canAdvanceFrom(user, PROCUREMENT_STAGE.id) && Number(opp.stage) === PROCUREMENT_STAGE.id;
+
+  // The API checks every product line is secured too (procurementBlocker).
   const proceed = async () => {
-    if (Number(opp.stage) > PROCUREMENT_STAGE.id) {
-      onMoved?.();
-      return true;
-    }
     try {
       const updated = await dispatch(advanceStage(opp.id)).unwrap();
       notify(`Moved to ${stageById(updated?.stage ?? nextStage).label}`);
       onMoved?.();
-      return true;
     } catch (err) {
       notifyError(typeof err === "string" ? err : err?.message || "The job could not move on yet.");
-      return false;
     }
   };
 
@@ -57,7 +49,6 @@ export default function ProcurementStagePanel({ opp, unit, canEdit = false, onMo
           <span className="card-icon">
             <PackageSearch size={16} />
           </span>
-          {/* The registry calls stage 6 "Procurement"; the workflow is named for both halves. */}
           <h2>{PROCUREMENT_STAGE.label}</h2>
         </div>
         {notThereYet ? <Badge tone="neutral">Not reached yet</Badge> : null}
@@ -71,41 +62,38 @@ export default function ProcurementStagePanel({ opp, unit, canEdit = false, onMo
 
       {notThereYet ? (
         <Alert tone="info">
-          Procurement opens when every approval is in. The bill of quantities comes across from the accepted quote, and the
-          Operations Coordinator works it through the BOQ, supplier quote, PO release, material receipt and job creation checklists here.
+          Procurement opens when every approval is in. The materials come across from the accepted quote; nothing is reserved until then. Each product is
+          reserved from the warehouse nearest the site (or split across several), and whatever is missing is requested from Inventory.
         </Alert>
-      ) : procurement.status === "failed" && !procurement.job ? (
+      ) : procurement.status === "failed" && !job ? (
         <Alert tone="danger">{procurement.error || "The job's procurement record could not be loaded."}</Alert>
-      ) : !procurement.job ? (
+      ) : !job ? (
         <LoadingState label="Loading procurement…" />
       ) : (
-        <ProcurementWorkflow
-          job={procurement.job}
-          canEdit={hasPermission(PERMISSIONS.PROCUREMENT_UPDATE)}
-          canApprove={hasPermission(PERMISSIONS.PROCUREMENT_APPROVE)}
-          error={procurement.error}
-          onClearError={procurement.clearError}
-          onChecklistChange={procurement.updateChecklist}
-          onUpload={procurement.upload}
-          onSaveBoq={procurement.saveBoq}
-          onAddQuote={procurement.addQuote}
-          onRemoveQuote={procurement.removeQuote}
-          onCreatePurchaseOrder={procurement.createPurchaseOrder}
-          onUpdatePurchaseOrder={procurement.updatePurchaseOrder}
-          onDeletePurchaseOrder={procurement.deletePurchaseOrder}
-          requests={requests}
-          onSubmitChecklist={procurement.submitChecklist}
-          onProceed={nextStage !== null && opp.lifecycle === "Active" ? proceed : null}
-          proceedLabel={nextStage !== null ? stageById(nextStage).label : ""}
-          canProceed={canAdvanceFrom(user, PROCUREMENT_STAGE.id)}
-          // Material receipt and job creation are worked in construction (ConstructionMaterialsPanel).
-          tabKeys={PROCUREMENT_TABS}
-          embedded
-        />
+        <>
+          <MaterialsPanel
+            job={job}
+            canEdit={hasPermission(PERMISSIONS.PROCUREMENT_UPDATE)}
+            error={procurement.error}
+            onClearError={procurement.clearError}
+            onReserve={procurement.reserve}
+            onRelease={procurement.release}
+            onSecureAll={procurement.secureAll}
+            onRequestAll={procurement.requestAll}
+            onRequest={procurement.requestStock}
+            onWithdraw={procurement.withdrawRequest}
+            onSaveBoq={procurement.saveBoq}
+          />
+          {canProceed ? (
+            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 16 }}>
+              {!job.summary.ready ? <span className="row-meta">Every product line must be secured first.</span> : null}
+              <button type="button" className="btn btn-primary" onClick={proceed} disabled={!job.summary.ready}>
+                Proceed to {stageById(nextStage).label}
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
-
-      {/* Until the workflow (and its Request / Response tab) is on screen, the requests sit below. */}
-      {notThereYet || !procurement.job ? requests : null}
     </div>
   );
 }

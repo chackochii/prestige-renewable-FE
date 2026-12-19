@@ -9,6 +9,7 @@ const LINKS = [
   { to: "/admin/pages", label: "Pages" },
   { to: "/admin/settings", label: "Unit settings" },
   { to: "/admin/connections", label: "Lead connections" },
+  { to: "/admin/suppliers", label: "Suppliers" },
   { to: "/admin/skills", label: "AI skills" },
 ];
 
@@ -40,12 +41,6 @@ export default function AdminNav() {
             className={({ isActive }) => (isActive ? "active" : "")}
           >
             DNSP networks
-          </NavLink>
-          <NavLink
-            to="/superadmin/catalog"
-            className={({ isActive }) => (isActive ? "active" : "")}
-          >
-            Quote catalog
           </NavLink>
         </>
       ) : null}

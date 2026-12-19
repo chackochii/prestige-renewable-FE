@@ -11,7 +11,8 @@ import pagesReducer from "@/slices/pagesSlice";
 import rolesReducer from "@/slices/rolesSlice";
 import leadsReducer from "@/slices/leadsSlice";
 import estimationReducer from "@/slices/estimationSlice";
-import catalogReducer from "@/slices/catalogSlice";
+import priceListReducer from "@/slices/priceListSlice";
+import inventoryReducer from "@/slices/inventorySlice";
 import dnspNetworksReducer from "@/slices/dnspNetworksSlice";
 import collaborationReducer from "@/slices/collaborationSlice";
 import approvalsReducer from "@/slices/approvalsSlice";
@@ -36,7 +37,8 @@ export const store = configureStore({
     roles: rolesReducer,
     leads: leadsReducer,
     estimation: estimationReducer,
-    catalog: catalogReducer,
+    priceList: priceListReducer,
+    inventory: inventoryReducer,
     dnspNetworks: dnspNetworksReducer,
     collaboration: collaborationReducer,
     approvals: approvalsReducer,

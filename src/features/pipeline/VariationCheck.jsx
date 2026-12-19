@@ -1,9 +1,9 @@
 // Variation check: compares the quote against the default price list (the
-// product catalog) and the plain quote, and lists everything that moves the
+// inventory price list) and the plain quote, and lists everything that moves the
 // price away from it —
 //
 //   - price variations: an item quoted at a different unit price from its
-//     catalog price (including when the catalog price has changed since the
+//     price-list price (including when the price-list price has changed since the
 //     item was added);
 //   - discounts: item line discounts, and Rebate / Discount cost lines;
 //   - extras: every other additional cost on top of the items.
@@ -22,7 +22,7 @@ import SectionHead from "@/components/SectionHead";
 import { quoteVariations } from "@/helpers/quote";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { fetchCatalog } from "@/slices/catalogSlice";
+import { fetchPriceList } from "@/slices/priceListSlice";
 import { addOpportunityHistoryEntry, updateQuoteItem } from "@/slices/leadsSlice";
 import { useNotifications } from "@/hooks/useNotifications";
 
@@ -63,15 +63,18 @@ export default function VariationCheck({ opp, canEdit }) {
   const dispatch = useAppDispatch();
   const { notify, error: notifyError } = useNotifications();
   const quote = useAppSelector((s) => s.leads.quote);
-  const catalogItems = useAppSelector((s) => s.catalog.items);
-  const catalogStatus = useAppSelector((s) => s.catalog.status);
+  const catalogItems = useAppSelector((s) => s.priceList.items);
+  const catalogStatus = useAppSelector((s) => s.priceList.status);
+  const priceListUnit = useAppSelector((s) => s.priceList.unitId);
   const [priceDrafts, setPriceDrafts] = useState({});
   const [busyItemId, setBusyItemId] = useState(null);
   const [recording, setRecording] = useState(false);
 
   useEffect(() => {
-    if (catalogStatus === "idle") dispatch(fetchCatalog());
-  }, [catalogStatus, dispatch]);
+    if (catalogStatus === "loading") return;
+    const unitId = opp?.businessUnitId ?? null;
+    if (catalogStatus === "idle" || (unitId && priceListUnit !== unitId)) dispatch(fetchPriceList(unitId));
+  }, [catalogStatus, priceListUnit, opp?.businessUnitId, dispatch]);
 
   const v = useMemo(() => quoteVariations(quote, catalogItems), [quote, catalogItems]);
 

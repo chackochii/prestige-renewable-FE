@@ -11,6 +11,7 @@ import {
   House,
   LayoutGrid,
   Megaphone,
+  Boxes,
   Receipt,
   Search,
   Send,
@@ -34,6 +35,7 @@ const ICONS = {
   pipeline: Briefcase,
   proposals: Send,
   marketing: Megaphone,
+  inventory: Boxes,
   approvals: FileText,
   procurement: ShoppingCart,
   construction: HardHat,
@@ -53,7 +55,7 @@ export default function SidebarNav({ open, onClose, onSearch }) {
   const { user } = useAuth();
   const { unit } = useBusinessUnit();
   const pages = useAppSelector((s) => s.pages.items);
-  // Business units, DNSP networks and the catalog are Control Centre tabs.
+  // Business units and DNSP networks are Control Centre tabs.
   const inSuperadmin = useLocation().pathname.startsWith("/superadmin");
   // The order and names the business asked for (UAT, Oct 2026): these first,
   // in this order, then any other page the person can open, as the registry

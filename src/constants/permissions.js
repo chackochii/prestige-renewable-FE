@@ -29,6 +29,16 @@ export const PERMISSIONS = {
 
   DASHBOARDS_READ: "dashboards.read",
 
+  // Inventory: products and stock, warehouses, write-offs, purchase orders.
+  INVENTORY_CREATE: "inventory.create",
+  INVENTORY_READ: "inventory.read",
+  INVENTORY_UPDATE: "inventory.update",
+  INVENTORY_DELETE: "inventory.delete",
+  INVENTORY_APPROVE: "inventory.approve",
+  // Prices, suppliers and categories (shared with the equipment price list).
+  EQUIPMENT_UPDATE: "equipment.update",
+  PRICING_COST_READ: "pricing.cost.read",
+
   // Marketing: campaigns (made by the Google Ads sync), their approval and the sync.
   MARKETING_READ: "marketing.read",
   MARKETING_UPDATE: "marketing.update",
@@ -48,6 +58,7 @@ export const PAGE_CODES = {
   PIPELINE: "pipeline",
   PROPOSALS: "proposals",
   MARKETING: "marketing",
+  INVENTORY: "inventory",
   APPROVALS: "approvals",
   PROCUREMENT: "procurement",
   CONSTRUCTION: "construction",

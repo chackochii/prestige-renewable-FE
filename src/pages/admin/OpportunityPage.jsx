@@ -5,7 +5,7 @@ import { reviewNeeded, reviewReasons } from "@/helpers/approvals";
 import { approvalConditions } from "@/helpers/approvalChecklist";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowRight, Clock, FileStack, FileText, FolderOpen, Send } from "lucide-react";
+import { ArrowRight, Clock, FileStack, FileText, FolderOpen, MessageSquareShare, Send } from "lucide-react";
 import Badge from "@/components/Badge";
 import Alert from "@/components/Alert";
 import Tabs from "@/components/Tabs";
@@ -21,6 +21,7 @@ import LeadPackPanel from "@/features/leads/LeadPackPanel";
 import EstimationPanel from "@/features/pipeline/EstimationPanel";
 import StagePanel from "@/features/pipeline/StagePanel";
 import ProcurementStagePanel from "@/features/procurement/ProcurementStagePanel";
+import StageRequestsPanel from "@/features/collaboration/StageRequestsPanel";
 import ConstructionMaterialsPanel from "@/features/procurement/ConstructionMaterialsPanel";
 import { useProcurementJob } from "@/hooks/useProcurementJob";
 import ApprovalsStagePanel from "@/features/approvals/ApprovalsStagePanel";
@@ -119,6 +120,8 @@ export default function OpportunityPage() {
   const canEdit = hasPermission(PERMISSIONS.LEADS_UPDATE);
   const canSeeDocuments = [PERMISSIONS.LEADS_READ, PERMISSIONS.ESTIMATION_READ, PERMISSIONS.PROCUREMENT_READ].some((code) => hasPermission(code));
   const canEditEstimation = hasPermission(PERMISSIONS.ESTIMATION_UPDATE);
+  const inProcurement = Number(opp?.stage) === PROCUREMENT_STAGE.id;
+  const canSeeRequests = hasPermission(PERMISSIONS.PROCUREMENT_READ);
   const canSeeProposals = [PERMISSIONS.LEADS_READ, PERMISSIONS.ESTIMATION_READ].some((code) => hasPermission(code));
   const canDelete = isSuperAdmin && Number(opp.stage) === 1;
   const current = Number(opp.stage);
@@ -289,7 +292,14 @@ export default function OpportunityPage() {
           // Every file on the job, whatever stage it came in at - for anyone who may read them (GET /attachments).
           ...(canSeeDocuments ? [{ key: "documents", label: "Documents", icon: <FolderOpen size={14} /> }] : []),
           // The commercial Solar + BESS proposal PDF, at any stage (energy proposals, drafted to the admin's AI skill).
-          ...(canSeeProposals ? [{ key: "energyProposal", label: "Proposal PDF", icon: <FileText size={14} /> }] : []),
+          // In procurement this tab is the stage's Request / Response (request information, assign an activity), not the proposal.
+          ...(inProcurement
+            ? canSeeRequests
+              ? [{ key: "requestResponse", label: "Request / Response", icon: <MessageSquareShare size={14} /> }]
+              : []
+            : canSeeProposals
+              ? [{ key: "energyProposal", label: "Proposal PDF", icon: <FileText size={14} /> }]
+              : []),
           { key: "history", label: "History", icon: <Clock size={14} /> },
         ]}
       />
@@ -327,7 +337,6 @@ export default function OpportunityPage() {
               key={opp.id}
               opp={opp}
               unit={unit}
-              canEdit={canEdit}
               onMoved={() => {
                 dispatch(fetchOpportunity(opp.id));
                 setViewStage(null);
@@ -355,7 +364,9 @@ export default function OpportunityPage() {
         </div>
       ) : tab === "documents" && canSeeDocuments ? (
         <JobDocuments opp={opp} timeZone={timeZone} />
-      ) : tab === "energyProposal" && canSeeProposals ? (
+      ) : tab === "requestResponse" && inProcurement && canSeeRequests ? (
+        <StageRequestsPanel opp={opp} stage={PROCUREMENT_STAGE.id} unit={unit} canEdit={canEdit} />
+      ) : tab === "energyProposal" && canSeeProposals && !inProcurement ? (
         <EnergyProposalsPanel opp={opp} canEdit={canEdit || canEditEstimation} />
       ) : (
         <HistoryTab opp={opp} timeZone={timeZone} canEdit={canEdit} />

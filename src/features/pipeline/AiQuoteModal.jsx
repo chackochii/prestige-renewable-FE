@@ -2,7 +2,7 @@
 //
 // Two ways in, one dialog:
 //   From the job details — say what is wanted (optional), wait while the
-//     model reads the job and the catalog, then review what it proposes.
+//     model reads the job and the products, then review what it proposes.
 //   From an electricity bill — choose a bill on the job or upload one, let
 //     the AI read its figures, check and correct them, then the quote is
 //     sized from the bill: the review adds the usage, the size that would
@@ -11,7 +11,7 @@
 // Nothing reaches the quote until "Add to draft" — and then only the lines
 // left ticked, into the draft, where they are edited like any other line.
 // Generating the quote stays the estimator's own step. Item prices are the
-// catalog's, filled in by the server; the model only chooses items, brands
+// price list's, filled in by the server; the model only chooses items, brands
 // and quantities. The costs, rebates and discounts it proposes are its
 // estimates and are labelled so.
 
@@ -22,7 +22,7 @@ import Badge from "@/components/Badge";
 import Field from "@/components/Field";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
-import { COST_KINDS } from "@/constants/catalog";
+import { COST_KINDS } from "@/constants/quote";
 import { additionalCostAmount, itemsSubtotal, lineTotal, quoteGstBreakdown } from "@/helpers/quote";
 import { applyAiQuote, readAiBill, suggestAiQuote, uploadOpportunityAttachment } from "@/slices/leadsSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -288,7 +288,7 @@ export default function AiQuoteModal({ opp, quote, startWith = "job", onApplied,
           ? "Choose the customer's electricity bill or upload it. The AI reads the usage and tariff off it, you check the figures, then it sizes the system and proposes the quote."
           : step === "bill"
             ? "Check what the AI read off the bill and correct anything it got wrong - the system is sized from these figures."
-            : "The AI reads this job's details and the product catalog and proposes the quote's lines. You review them before anything is added, and item prices always come from the catalog."}
+            : "The AI reads this job's details and the products (with their stock) and proposes the quote's lines. You review them before anything is added, and item prices always come from the price list."}
       </p>
 
       {step === "start" && fromBill ? (
@@ -309,7 +309,7 @@ export default function AiQuoteModal({ opp, quote, startWith = "job", onApplied,
         <p className="row-meta" style={{ marginTop: 10 }}>
           {fromBill
             ? "The bill file is sent to the AI service to be read. Bills show the customer's name and address; only the usage and tariff figures are kept, and nothing is saved to the quote until you add it."
-            : "Sent to the AI service: the job's technical details and notes, the site's state and postcode, and the catalog. The customer's name, contact details and street address are not sent."}
+            : "Sent to the AI service: the job's technical details and notes, the site's state and postcode, and the product list. The customer's name, contact details and street address are not sent."}
         </p>
       ) : null}
 
@@ -327,7 +327,7 @@ export default function AiQuoteModal({ opp, quote, startWith = "job", onApplied,
       {thinking ? (
         <div style={{ marginTop: 16 }}>
           <LoadingState
-            label={fromBill ? "Sizing the system from the bill and building the quote - this can take up to a minute…" : "Reading the job and the catalog - this can take up to a minute…"}
+            label={fromBill ? "Sizing the system from the bill and building the quote - this can take up to a minute…" : "Reading the job and the products - this can take up to a minute…"}
           />
         </div>
       ) : null}

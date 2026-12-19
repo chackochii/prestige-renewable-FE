@@ -1,6 +1,6 @@
-// Fixed option lists for the quote builder. The product catalog itself
-// (items, brands, unit prices) comes from the API — see slices/catalogSlice.js —
-// not from here.
+// Fixed option lists for the quote builder. The products it prices (items,
+// brands, unit prices) come from the inventory price list — see
+// slices/priceListSlice.js — not from here.
 
 export const PROJECT_TYPES = ["Solar", "Battery", "Solar + Battery", "Solar + Battery + EV", "EV", "Other"];
 

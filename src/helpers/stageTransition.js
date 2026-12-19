@@ -5,8 +5,6 @@
 
 import { exitBlockers } from "@/helpers/approvals";
 import { CLOSED_LIFECYCLES, LAST_STAGE } from "@/constants/stages";
-import { procurementChecklistOf } from "@/constants/procurementChecklists";
-import { answersOf, procurementContext, sectionComplete } from "@/helpers/procurementChecklist";
 import { advanceDeniedReason } from "@/helpers/stageAccess";
 import { isBlank } from "@/utils/validators";
 
@@ -89,19 +87,13 @@ export function quoteGateItems(quote, versions = []) {
 /**
  * What still stops a job leaving procurement (6) or construction (7), read off
  * its procurement record — mirrors prestige-be procurementBlocker and
- * constructionBlocker. Procurement ends at the PO release (CL-13); the
- * material receipt (CL-14) and the Green Deal job (CL-10) are construction's.
+ * constructionBlocker. Procurement ends once every stocked product line is
+ * secured (issued or reserved in full); construction needs the Green Deal job.
  */
 function procurementGateItems(stage, job) {
   if (!job) return ["Open the procurement record (still loading)"];
-  const checklist = job.checklist ?? {};
-  const ctx = procurementContext(job, checklist);
-  const done = (key) => sectionComplete(procurementChecklistOf(key), answersOf(checklist, key), ctx);
-  if (stage === 6) return done("po") ? [] : ["Complete every item on PO release"];
-  const missing = [];
-  if (answersOf(checklist, "receipt").materialsReady !== true) missing.push("Materials confirmed ready (material receipt)");
-  if (!done("jobCreation")) missing.push("Job created in Green Deal (job creation)");
-  return missing;
+  if (stage === 6) return job.summary?.ready ? [] : ["Secure every product line: reserve stock from a warehouse, or request it from Inventory and wait for it to arrive"];
+  return job.greenDeal?.created ? [] : ["Job created in Green Deal (record its id)"];
 }
 
 /** Stage 5's way out: every approval that applies is complete - read from the approvals record, not just the list ticked. */

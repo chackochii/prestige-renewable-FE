@@ -27,6 +27,7 @@ const OpportunityPage = lazy(() => import("@/pages/admin/OpportunityPage"));
 const PipelinePage = lazy(() => import("@/pages/admin/PipelinePage"));
 const ProposalsPage = lazy(() => import("@/pages/admin/ProposalsPage"));
 const MarketingPage = lazy(() => import("@/pages/admin/MarketingPage"));
+const InventoryPage = lazy(() => import("@/pages/admin/InventoryPage"));
 const ApprovalsPage = lazy(() => import("@/pages/admin/ApprovalsPage"));
 const ProcurementPage = lazy(() => import("@/pages/admin/ProcurementPage"));
 const ConstructionPage = lazy(() => import("@/pages/admin/ConstructionPage"));
@@ -42,6 +43,7 @@ const RequestsPage = lazy(() => import("@/pages/admin/RequestsPage"));
 const UsersPage = lazy(() => import("@/pages/admin/UsersPage"));
 const RolesPage = lazy(() => import("@/pages/admin/RolesPage"));
 const PagesPage = lazy(() => import("@/pages/admin/PagesPage"));
+const SuppliersPage = lazy(() => import("@/pages/admin/SuppliersPage"));
 const UnitSettingsPage = lazy(() => import("@/pages/admin/UnitSettingsPage"));
 const ConnectionsPage = lazy(() => import("@/pages/admin/ConnectionsPage"));
 const AiSkillsPage = lazy(() => import("@/pages/admin/AiSkillsPage"));
@@ -78,6 +80,7 @@ export const workspaceRoutes = [
   { path: "pipeline", element: page(PAGE_CODES.PIPELINE, <PipelinePage />) },
   { path: "proposals", element: page(PAGE_CODES.PROPOSALS, <ProposalsPage />) },
   { path: "marketing", element: page(PAGE_CODES.MARKETING, <MarketingPage />) },
+  { path: "inventory", element: page(PAGE_CODES.INVENTORY, <InventoryPage />) },
   { path: "approvals", element: page(PAGE_CODES.APPROVALS, <ApprovalsPage />) },
   {
     path: "procurement",
@@ -118,6 +121,7 @@ export const workspaceRoutes = [
     path: "admin/connections",
     element: page(PAGE_CODES.ADMIN, <ConnectionsPage />),
   },
+  { path: "admin/suppliers", element: page(PAGE_CODES.ADMIN, <SuppliersPage />) },
   // The proposal skill: readable by admin readers, changed with skills.manage (checked on the page and by the API).
   {
     path: "admin/skills",

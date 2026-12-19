@@ -31,11 +31,11 @@ import Modal from "@/components/Modal";
 import NumberInput from "@/components/NumberInput";
 import SearchSelect from "@/components/SearchSelect";
 import SectionHead from "@/components/SectionHead";
-import { COST_KINDS, PROJECT_TYPES, TAX_TREATMENTS, costKind } from "@/constants/catalog";
+import { COST_KINDS, PROJECT_TYPES, TAX_TREATMENTS, costKind } from "@/constants/quote";
 import {
   additionalCostAmount,
   costsOfKind,
-  findCatalogItem,
+  findPriceItem,
   itemsSubtotal,
   lineTotal,
   quoteGstBreakdown,
@@ -44,7 +44,7 @@ import { downloadInvoice, invoicePreviewUrl, invoiceSnapshot, isEnergyProposalVe
 import { formatDate, timeAgo } from "@/helpers/dateTimeHelpers";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { fetchCatalog } from "@/slices/catalogSlice";
+import { fetchPriceList } from "@/slices/priceListSlice";
 import {
   addQuoteCost,
   addQuoteItem,
@@ -68,19 +68,27 @@ const SHOW_AI_QUOTE = false;
 const emptyItemForm = () => ({ itemKey: "", brand: "", quantity: 1, unit: "", unitPrice: "", discountPct: 0 });
 
 /**
- * The catalog as this line's pickers offer it. A saved line whose item or brand
- * has since been retired from the catalog keeps it on offer, so the line can
+ * The price list as this line's pickers offer it. A saved line whose item or brand
+ * has since been retired from the price list keeps it on offer, so the line can
  * still be edited as it was priced.
  */
 function catalogForLine(catalogItems, initial) {
   if (!initial?.itemKey) return catalogItems;
   const saved = { name: initial.brand, unitPrice: initial.unitPrice };
-  const listed = findCatalogItem(catalogItems, initial.itemKey);
+  const listed = findPriceItem(catalogItems, initial.itemKey);
   if (!listed) {
     return [...catalogItems, { key: initial.itemKey, name: initial.itemName || initial.itemKey, unit: initial.unit, brands: initial.brand ? [saved] : [], retired: true }];
   }
   if (!initial.brand || listed.brands.some((b) => b.name === initial.brand)) return catalogItems;
   return catalogItems.map((item) => (item === listed ? { ...item, brands: [...item.brands, saved] } : item));
+}
+
+/** How a product reads in the item picker: its category, name and brand, and whether the unit has it in stock. */
+function itemLabel(item) {
+  if (item.retired) return `${item.name}${item.brands?.[0]?.name ? ` · ${item.brands[0].name}` : ""} (no longer offered)`;
+  const brand = item.brands?.length === 1 && item.brands[0].name !== item.name ? ` · ${item.brands[0].name}` : "";
+  const stock = item.stock ? (item.stock.out ? " — out of stock" : ` — ${item.stock.available} in stock`) : "";
+  return `${item.category?.name ? `${item.category.name}: ` : ""}${item.name}${brand}${stock}`;
 }
 
 function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onClose }) {
@@ -100,13 +108,16 @@ function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onC
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const selectedItem = findCatalogItem(catalogItems, form.itemKey);
+  const selectedItem = findPriceItem(catalogItems, form.itemKey);
   const brands = selectedItem?.brands || [];
+  const showCost = brands.some((b) => b.cost !== undefined); // the server sends costs only to people allowed to see them
 
   const selectItem = (key) => {
-    const item = findCatalogItem(catalogItems, key);
-    // No brand picked for them: the brand (and its price) is the estimator's choice.
-    setForm((f) => ({ ...f, itemKey: key, unit: item?.unit || "", brand: "", unitPrice: "" }));
+    const item = findPriceItem(catalogItems, key);
+    // A product with one brand (every inventory product) takes it and its price;
+    // otherwise the brand is the estimator's choice.
+    const only = item?.brands?.length === 1 ? item.brands[0] : null;
+    setForm((f) => ({ ...f, itemKey: key, unit: item?.unit || "", brand: only?.name ?? "", unitPrice: only?.unitPrice ?? "" }));
   };
 
   const selectBrand = (name) => {
@@ -164,13 +175,13 @@ function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onC
       }
     >
       <div className="form-grid">
-        <Field label="Item" className="span-2" hint={catalogLoading ? "loading catalog…" : "type to search"}>
+        <Field label="Item" className="span-2" hint={catalogLoading ? "loading products…" : "type to search · out-of-stock products can still be quoted"}>
           <SearchSelect
             value={form.itemKey}
             disabled={catalogLoading}
             placeholder="Type an item name…"
             emptyText="No items match"
-            options={catalogItems.map((i) => ({ value: i.key, label: i.retired ? `${i.name} (no longer in the catalog)` : i.name }))}
+            options={catalogItems.map((i) => ({ value: i.key, label: itemLabel(i) }))}
             onChange={selectItem}
           />
         </Field>
@@ -191,6 +202,11 @@ function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onC
           {/* Comes from the item and brand picked; not typed over. */}
           <NumberInput value={form.unitPrice} min={0} disabled onChange={() => {}} />
         </Field>
+        {showCost && form.brand ? (
+          <Field label="Cost price" hint="what we pay — internal only">
+            <NumberInput value={brands.find((b) => b.name === form.brand)?.cost ?? ""} disabled onChange={() => {}} />
+          </Field>
+        ) : null}
         <Field label="Discount %">
           <NumberInput value={form.discountPct} min={0} max={100} onChange={(v) => setForm((f) => ({ ...f, discountPct: v }))} />
         </Field>
@@ -254,8 +270,9 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   // Generated = locked: the builder is read-only until a new quote is started.
   const locked = quote?.status === "generated";
   const editable = canEdit && !locked;
-  const catalogItems = useAppSelector((s) => s.catalog.items);
-  const catalogStatus = useAppSelector((s) => s.catalog.status);
+  const catalogItems = useAppSelector((s) => s.priceList.items);
+  const catalogStatus = useAppSelector((s) => s.priceList.status);
+  const priceListUnit = useAppSelector((s) => s.priceList.unitId);
   const [modal, setModal] = useState(null); // null closed, { item } open (item null = add, set = edit)
   const [deleteId, setDeleteId] = useState(null);
   const [deletingItemBusy, setDeletingItemBusy] = useState(false);
@@ -294,9 +311,12 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
     return promise;
   };
 
+  // The price list carries the unit's free stock, so it is read per unit.
+  const unitId = opp?.businessUnitId ?? unit?.id ?? null;
   useEffect(() => {
-    if (catalogStatus === "idle") dispatch(fetchCatalog());
-  }, [catalogStatus, dispatch]);
+    if (catalogStatus === "loading") return;
+    if (catalogStatus === "idle" || (unitId && priceListUnit !== unitId)) dispatch(fetchPriceList(unitId));
+  }, [catalogStatus, priceListUnit, unitId, dispatch]);
 
   const hasQuote = Boolean(quote);
   useEffect(() => {
@@ -842,7 +862,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
           </button>
           {SHOW_AI_QUOTE ? (
             <>
-              {/* Proposes the lines from the job details and the catalog; reviewed before anything is added. */}
+              {/* Proposes the lines from the job details and the products; reviewed before anything is added. */}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -877,7 +897,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
       ) : null}
       {catalogStatus === "failed" ? (
         <Alert tone="danger" style={{ marginBottom: 12 }}>
-          Could not load the product catalog - try again shortly.
+          Could not load the products - try again shortly.
         </Alert>
       ) : null}
 

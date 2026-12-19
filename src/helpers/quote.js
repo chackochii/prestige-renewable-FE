@@ -2,10 +2,10 @@
 // stored, so editing a quantity, discount, cost or the GST treatment can't
 // leave a stale total anywhere.
 
-import { COST_KINDS, costKind } from "@/constants/catalog";
+import { COST_KINDS, costKind } from "@/constants/quote";
 
-/** Finds a catalog item (as fetched into state.catalog.items) by its key. */
-export function findCatalogItem(items, key) {
+/** Finds a price-list item (as fetched into state.priceList.items) by its key ("product:<id>"). */
+export function findPriceItem(items, key) {
   return items.find((i) => i.key === key) || null;
 }
 
@@ -120,14 +120,14 @@ export function quoteGstBreakdown({ itemsTotal, additionalCosts, taxTreatment, g
 
 /**
  * Everything on a quote that moves it away from the default price list.
- *  - priceVariations: items whose unit price differs from their catalog
- *    brand price (including a catalog price that changed after quoting);
+ *  - priceVariations: items whose unit price differs from their price-list
+ *    brand price (including a price-list price that changed after quoting);
  *  - discounts: item line discounts and Rebate / Discount cost lines;
  *  - extras: every other additional cost;
- *  - unpriced: items with no catalog price to compare against.
+ *  - unpriced: items with no price-list price to compare against.
  * Amounts are positive; `difference` on a price variation is quoted − default.
  */
-export function quoteVariations(quote, catalogItems = []) {
+export function quoteVariations(quote, priceItems = []) {
   const items = quote?.items || [];
   const costs = quote?.additionalCosts || [];
   const itemsTotal = itemsSubtotal(items).total;
@@ -135,7 +135,7 @@ export function quoteVariations(quote, catalogItems = []) {
   const priceVariations = [];
   const unpriced = [];
   for (const item of items) {
-    const brand = findCatalogItem(catalogItems, item.itemKey)?.brands?.find((b) => b.name === item.brand);
+    const brand = findPriceItem(priceItems, item.itemKey)?.brands?.find((b) => b.name === item.brand);
     if (!brand || brand.unitPrice === null || brand.unitPrice === undefined) {
       unpriced.push(item);
       continue;

@@ -115,7 +115,7 @@ export default function MarketingPage() {
 
       <div className="toolbar">
         <input className="search" placeholder="Search name, channel, audience or objective" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search campaigns" />
-        <select value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform">
+        <select className="select" value={platform} onChange={(e) => setPlatform(e.target.value)} aria-label="Platform">
           <option value="">Every platform</option>
           {CAMPAIGN_PLATFORMS.map((p) => (
             <option key={p.key} value={p.key}>

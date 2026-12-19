@@ -1,25 +1,38 @@
-// Construction's part of the procurement record: the material receipt (CL-14)
-// and the job created in Green Deal (CL-10). They moved here from procurement,
-// which now ends at the purchase order release — the materials arrive and the
-// job is set up while the job is in construction, and both have to be done
-// before it can leave construction (prestige-be constructionBlocker).
-//
-// The same record and the same checklists as the procurement panel — only
-// these two tabs of it.
+// Construction's part of the procurement record: the job created in Green Deal.
+// The id has to be recorded before the job can leave construction (prestige-be
+// constructionBlocker). The materials themselves were secured in procurement.
 
+import { useState } from "react";
 import { PackageCheck } from "lucide-react";
 import Alert from "@/components/Alert";
+import Badge from "@/components/Badge";
+import Field from "@/components/Field";
 import LoadingState from "@/components/LoadingState";
-import ProcurementWorkflow from "@/features/procurement/ProcurementWorkflow";
 import { PERMISSIONS } from "@/constants/permissions";
+import { formatDate } from "@/helpers/dateTimeHelpers";
 import { useAuth } from "@/hooks/useAuth";
 import { useProcurementJob } from "@/hooks/useProcurementJob";
-
-const CONSTRUCTION_TABS = ["receipt", "green_deal"];
 
 export default function ConstructionMaterialsPanel({ opp }) {
   const { hasPermission } = useAuth();
   const procurement = useProcurementJob(opp?.id);
+  const job = procurement.job;
+  const [jobId, setJobId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const canEdit = hasPermission(PERMISSIONS.PROCUREMENT_UPDATE);
+  const save = async (value) => {
+    setBusy(true);
+    setError("");
+    try {
+      await procurement.saveGreenDeal({ jobId: value });
+      setJobId("");
+    } catch (err) {
+      setError(typeof err === "string" ? err : err?.message || "Could not save.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="card card-pad" style={{ marginBottom: 16 }}>
@@ -28,37 +41,42 @@ export default function ConstructionMaterialsPanel({ opp }) {
           <span className="card-icon">
             <PackageCheck size={16} />
           </span>
-          <h2>Materials & job creation</h2>
+          <h2>Job creation in Green Deal</h2>
         </div>
       </div>
-      <p className="sub">
-        Receive the materials ordered in procurement and create the job in Green Deal. Both are needed before the job can leave
-        construction.
-      </p>
-      {procurement.status === "failed" && !procurement.job ? (
-        <Alert tone="danger">{procurement.error || "The job's procurement record could not be loaded."}</Alert>
-      ) : !procurement.job ? (
-        <LoadingState label="Loading materials…" />
+      <p className="sub">Create the job in Green Deal and record its id here. It is needed before the job can leave construction.</p>
+      {procurement.status === "failed" && !job ? (
+        <Alert tone="danger">{procurement.error || "The job's record could not be loaded."}</Alert>
+      ) : !job ? (
+        <LoadingState label="Loading…" />
+      ) : job.greenDeal.created ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <Badge tone="success">Created</Badge>
+          <span>
+            {job.greenDeal.jobId}
+            {job.greenDeal.createdAt ? ` · ${formatDate(job.greenDeal.createdAt)}` : ""}
+            {job.greenDeal.by ? ` · ${job.greenDeal.by}` : ""}
+          </span>
+          {canEdit ? (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => save("")}>
+              Clear
+            </button>
+          ) : null}
+        </div>
+      ) : canEdit ? (
+        <>
+          {error ? <Alert tone="danger">{error}</Alert> : null}
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+            <Field label="Green Deal job id">
+              <input value={jobId} onChange={(e) => setJobId(e.target.value)} placeholder="e.g. GD-12345" />
+            </Field>
+            <button type="button" className="btn btn-primary" disabled={busy || !jobId.trim()} onClick={() => save(jobId.trim())}>
+              {busy ? "Saving…" : "Record job"}
+            </button>
+          </div>
+        </>
       ) : (
-        <ProcurementWorkflow
-          job={procurement.job}
-          canEdit={hasPermission(PERMISSIONS.PROCUREMENT_UPDATE)}
-          canApprove={hasPermission(PERMISSIONS.PROCUREMENT_APPROVE)}
-          error={procurement.error}
-          onClearError={procurement.clearError}
-          onChecklistChange={procurement.updateChecklist}
-          onSubmitChecklist={procurement.submitChecklist}
-          onUpload={procurement.upload}
-          onSaveBoq={procurement.saveBoq}
-          onAddQuote={procurement.addQuote}
-          onRemoveQuote={procurement.removeQuote}
-          onCreatePurchaseOrder={procurement.createPurchaseOrder}
-          onUpdatePurchaseOrder={procurement.updatePurchaseOrder}
-          onDeletePurchaseOrder={procurement.deletePurchaseOrder}
-          tabKeys={CONSTRUCTION_TABS}
-          showSteps={false}
-          embedded
-        />
+        <Badge tone="warning">Not created yet</Badge>
       )}
     </div>
   );
