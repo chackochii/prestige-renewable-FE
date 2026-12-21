@@ -43,10 +43,12 @@ export const PO_STATUSES = {
   confirmed: { label: "Confirmed", tone: "info" },
   scheduled: { label: "Delivery booked", tone: "gold" },
   delivered: { label: "Received", tone: "success" },
+  rejected: { label: "Rejected by supplier", tone: "danger" },
 };
 export const poStatus = (po) => {
   if (po.status === "draft") return po.source === "inventory" && !po.approved ? { label: "Awaiting approval", tone: "warning" } : { label: po.source === "inventory" ? "Approved — to send" : "Draft", tone: po.source === "inventory" ? "gold" : "neutral" };
   if (po.status !== "delivered" && po.receivedPct > 0) return { label: `Part received (${po.receivedPct}%)`, tone: "warning" };
+  if (po.status === "confirmed" && po.supplierResponse?.decision === "accepted") return { label: "Accepted by supplier", tone: "success" };
   return PO_STATUSES[po.status] ?? { label: po.status, tone: "neutral" };
 };
 

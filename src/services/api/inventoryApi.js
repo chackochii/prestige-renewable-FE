@@ -115,9 +115,14 @@ export async function listSerials(params) {
 
 // ---- Jobs -------------------------------------------------------------------------------
 
-/** params: { businessUnitId } → jobs being supplied with their stock totals */
+/** params: { businessUnitId, page, pageSize } → { items, total, page, pageSize }: jobs being supplied with their stock totals */
 export async function listStockJobs(params) {
-  return unwrap(await apiClient.get("/inventory/jobs", { params }));
+  return unwrapList(await apiClient.get("/inventory/jobs", { params }));
+}
+
+/** params: { businessUnitId } → every job being supplied, named only (no stock figures) — for pickers. */
+export async function listStockJobNames(params) {
+  return unwrap(await apiClient.get("/inventory/jobs", { params: { ...params, brief: 1 } }));
 }
 
 /** → { job, lines, holds, serials, ready } */
@@ -169,7 +174,17 @@ export async function deletePurchaseOrder(id) {
   await apiClient.delete(`/inventory/purchase-orders/${id}`);
 }
 
-/** action: approve | send | status | receive */
+/** A sent order through the supplier's link (no sign-in): the read-only copy the page draws its PDF from. */
+export async function getPublicPurchaseOrder(token) {
+  return unwrap(await apiClient.get(`/public/purchase-orders/${encodeURIComponent(token)}`));
+}
+
+/** The supplier's answer from their link: { decision: "accept" | "reject", name, note?, deliveryDate? } → the order as they see it, answered. */
+export async function respondToPurchaseOrder(token, body) {
+  return unwrap(await apiClient.post(`/public/purchase-orders/${encodeURIComponent(token)}/respond`, body));
+}
+
+/** action: approve | send | link | reopen | status | receive - send and link also return linkToken, the supplier's link. */
 export async function purchaseOrderAction(id, action, body = {}) {
   return unwrap(await apiClient.post(`/inventory/purchase-orders/${id}/${action}`, body));
 }

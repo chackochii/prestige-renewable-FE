@@ -10,6 +10,7 @@ const LINKS = [
   { to: "/admin/settings", label: "Unit settings" },
   { to: "/admin/connections", label: "Lead connections" },
   { to: "/admin/suppliers", label: "Suppliers" },
+  { to: "/admin/crews", label: "Crews" },
   { to: "/admin/skills", label: "AI skills" },
 ];
 

@@ -66,9 +66,9 @@ export default function ProcurementStagePanel({ opp, unit, onMoved }) {
           reserved from the warehouse nearest the site (or split across several), and whatever is missing is requested from Inventory.
         </Alert>
       ) : procurement.status === "failed" && !job ? (
-        <Alert tone="danger">{procurement.error || "The job's procurement record could not be loaded."}</Alert>
+        <Alert tone="danger">{procurement.error || "The job's product allocation record could not be loaded."}</Alert>
       ) : !job ? (
-        <LoadingState label="Loading procurement…" />
+        <LoadingState label="Loading product allocation…" />
       ) : (
         <>
           <MaterialsPanel

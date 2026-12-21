@@ -22,7 +22,7 @@
 // once it has. Generating waits until the draft is saved.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BadgePercent, Download, Eye, FileCheck, FilePlus, FileSpreadsheet, FileText, HandCoins, History, Lock, Pencil, Plus, Receipt, Save, Sparkles, Trash2, Undo2, Zap } from "lucide-react";
+import { BadgePercent, Download, Eye, FileCheck, FilePlus, FileSpreadsheet, FileText, FileUp, HandCoins, History, Lock, Pencil, Plus, Receipt, Save, Sparkles, Trash2, Undo2, Zap } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import Field from "@/components/Field";
@@ -40,7 +40,7 @@ import {
   lineTotal,
   quoteGstBreakdown,
 } from "@/helpers/quote";
-import { downloadInvoice, invoicePreviewUrl, invoiceSnapshot, isEnergyProposalVersion, matchesSnapshot, versionOf } from "@/helpers/invoice";
+import { downloadInvoice, invoicePreviewUrl, invoiceSnapshot, isEnergyProposalVersion, isUploadedQuoteVersion, matchesSnapshot, versionOf } from "@/helpers/invoice";
 import { formatDate, timeAgo } from "@/helpers/dateTimeHelpers";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
@@ -60,6 +60,7 @@ import {
 } from "@/slices/leadsSlice";
 import { useNotifications } from "@/hooks/useNotifications";
 import AiQuoteModal from "./AiQuoteModal";
+import ExternalQuoteModal from "./ExternalQuoteModal";
 import EnergyProposalsPanel from "@/features/energyProposal/EnergyProposalsPanel";
 
 /** The AI-assisted quote (Build with AI, Quote from bill) is hidden for now - set true to show its buttons again. */
@@ -281,6 +282,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   const [startingDraft, setStartingDraft] = useState(false);
   const [preview, setPreview] = useState(null); // null closed, { version } open
   const [history, setHistory] = useState(false); // the earlier versions, in a modal
+  const [externalQuote, setExternalQuote] = useState(false); // the upload-an-external-quote dialog
   const [aiQuote, setAiQuote] = useState(null); // the AI-assisted quote dialog: null closed, { source: "job" | "bill" } open
   const [energyProposals, setEnergyProposals] = useState(false); // the commercial Solar + BESS proposal PDFs, in a dialog
   const versions = useAppSelector((s) => s.leads.versions);
@@ -363,8 +365,10 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
     setCreating(true);
     try {
       await dispatch(createOpportunityQuote(opp.id)).unwrap();
+      return true;
     } catch (err) {
       notifyError(typeof err === "string" ? err : err?.message || "Could not create the quote.");
+      return false;
     } finally {
       setCreating(false);
     }
@@ -378,9 +382,23 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
           Estimation is ready - create a quote to start pricing this job.
         </p>
         {editable ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={createQuote} disabled={creating}>
-            {creating ? "Creating…" : "Create Quote"}
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={createQuote} disabled={creating}>
+              {creating ? "Creating…" : "Create Quote"}
+            </button>
+            {/* A quote that came from outside: the draft is made first, then the PDF is read into it. */}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={async () => {
+                if (await createQuote()) setExternalQuote(true);
+              }}
+              disabled={creating || catalogStatus !== "succeeded"}
+              title="Upload a quote PDF you received - its items and prices are read, then you match them to products and approve"
+            >
+              <FileUp size={14} /> Upload Quote
+            </button>
+          </div>
         ) : null}
       </div>
     );
@@ -391,12 +409,12 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   // A final Solar + BESS proposal is saved as a version of this quote too
   // (kind "energy_proposal"): it shares the numbering, but this builder's own
   // row and messages are about the versions built here.
-  const manualVersions = versions.filter((v) => !isEnergyProposalVersion(v));
+  const manualVersions = versions.filter((v) => !isEnergyProposalVersion(v) && !isUploadedQuoteVersion(v));
   const nextVersion = (versions.reduce((max, v) => Math.max(max, versionOf(v) ?? 0), 0) || versions.length) + 1;
   const latestVersion = manualVersions.reduce((max, v) => Math.max(max, versionOf(v) ?? 0), 0);
   const savedMatch = manualVersions.some((version) => matchesSnapshot({ opp, quote }, version));
   const versionLabel = (version) =>
-    `Version ${versionOf(version) ?? versions.length - versions.indexOf(version)}${isEnergyProposalVersion(version) ? " · Solar + BESS proposal" : ""}`;
+    `Version ${versionOf(version) ?? versions.length - versions.indexOf(version)}${isEnergyProposalVersion(version) ? " · Solar + BESS proposal" : isUploadedQuoteVersion(version) ? " · Uploaded quote" : ""}`;
   // The one the buttons act on, and the rest behind the link.
   const latest = manualVersions.length
     ? manualVersions.reduce((best, v) => ((versionOf(v) ?? 0) > (versionOf(best) ?? 0) ? v : best), manualVersions[0])
@@ -743,6 +761,11 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
     if (await handleNewQuote()) setAiQuote({ source: "bill" });
   };
 
+  /** A new quote started from the generated one, then the upload dialog. */
+  const handleNewQuoteFromUpload = async () => {
+    if (await handleNewQuote()) setExternalQuote(true);
+  };
+
   const generatedVersion = quote.generatedVersion ?? latest;
 
   return (
@@ -778,6 +801,15 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
                     </button>
                   </>
                 ) : null}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={handleNewQuoteFromUpload}
+                  disabled={startingDraft || catalogStatus !== "succeeded"}
+                  title="Start a new quote and fill it from a quote PDF you received"
+                >
+                  <FileUp size={14} /> Upload Quote
+                </button>
                 <button type="button" className="btn btn-primary btn-sm" onClick={handleNewQuote} disabled={startingDraft}>
                   <FilePlus size={14} /> {startingDraft ? "Starting…" : "Create new quote"}
                 </button>
@@ -859,6 +891,16 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setModal({ item: null })}>
             <Plus size={14} /> Add Item
+          </button>
+          {/* Reads an outside quote PDF into rows; matched to products and approved before anything is added. */}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setExternalQuote(true)}
+            disabled={dirty || catalogStatus !== "succeeded"}
+            title={dirty ? "Save the draft first" : "Upload a quote PDF you received - its items and prices are read, then you match them to products and approve"}
+          >
+            <FileUp size={14} /> Upload Quote
           </button>
           {SHOW_AI_QUOTE ? (
             <>
@@ -1241,6 +1283,19 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
         <Modal title="Solar + BESS proposals" className="document" confirmClose={false} onClose={() => setEnergyProposals(false)}>
           <EnergyProposalsPanel opp={opp} canEdit={canEdit} />
         </Modal>
+      ) : null}
+
+      {externalQuote ? (
+        <ExternalQuoteModal
+          opp={opp}
+          quote={quote}
+          onClose={() => setExternalQuote(false)}
+          onApplied={({ items: added }) => {
+            setExternalQuote(false);
+            setSavedAt(new Date());
+            notify(`External quote added to the draft - ${added} item${added === 1 ? "" : "s"} at the PDF's prices. Review it, then generate.`);
+          }}
+        />
       ) : null}
 
       {aiQuote ? (

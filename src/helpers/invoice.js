@@ -51,10 +51,24 @@ import { addDaysIso, formatDate, todayIso } from "@/helpers/dateTimeHelpers";
 import { joinAddress } from "@/utils/text";
 import { logoDataUrl } from "@/helpers/brand";
 import { buildEnergyProposalDoc, energyProposalFileName } from "@/helpers/energyProposalPdf";
+import { fetchDocumentBlob } from "@/services/api/leadsApi";
+import { fetchPublicProposalFile } from "@/services/api/proposalsApi";
 
 /** Whether a saved version is a Solar + BESS proposal (drawn in the proposal template), not the manual quote. */
 export function isEnergyProposalVersion(version) {
   return version?.snapshot?.kind === "energy_proposal" && Boolean(version.snapshot.energyProposal);
+}
+
+/** Whether a saved version is a quote PDF the estimator uploaded - sent as the file itself, not drawn from a snapshot. */
+export function isUploadedQuoteVersion(version) {
+  return version?.snapshot?.kind === "uploaded_quote" && Boolean(version.snapshot.uploadedQuote?.documentId);
+}
+
+/** The uploaded PDF's bytes: through the customer's link when `proposalToken` is given, else as signed-in staff. */
+async function uploadedQuoteBlob(version, proposalToken) {
+  const file = version.snapshot.uploadedQuote;
+  const blob = proposalToken ? await fetchPublicProposalFile(proposalToken) : await fetchDocumentBlob(file.opportunityId, file.documentId);
+  return new Blob([blob], { type: "application/pdf" });
 }
 
 const TAX_TREATMENT_LABEL = {
@@ -154,6 +168,7 @@ export function versionOf(version) {
 /** "PRS-Q1042-v2.pdf" for a saved version, "…-draft.pdf" for the live quote. */
 export function invoiceFileName({ quote, version }) {
   if (isEnergyProposalVersion(version)) return energyProposalFileName(version.snapshot.energyProposal);
+  if (isUploadedQuoteVersion(version)) return version.snapshot.uploadedQuote.filename || `${version.quoteNumber || "quote"}-v${versionOf(version) ?? version.id}.pdf`;
   const number = version?.snapshot?.quote?.quoteNumber || quote?.quoteNumber || "quote";
   return `${number}-${version ? `v${versionOf(version) ?? version.id}` : "draft"}.pdf`;
 }
@@ -164,7 +179,7 @@ export function invoiceFileName({ quote, version }) {
  * counts — but re-saving an unchanged quote does not make a new version.
  */
 export function matchesSnapshot({ opp, quote }, version) {
-  if (!version?.snapshot || isEnergyProposalVersion(version)) return false;
+  if (!version?.snapshot || isEnergyProposalVersion(version) || isUploadedQuoteVersion(version)) return false;
   const current = invoiceSnapshot({ opp, quote });
   return stableJson(current.quote) === stableJson(version.snapshot.quote);
 }
@@ -628,7 +643,18 @@ async function buildDocFor({ opp, quote, unit, version }) {
 }
 
 /** Downloads the PDF for the live quote, or for a saved version when `version` is given. */
-export async function downloadInvoice({ opp, quote, unit, version }) {
+export async function downloadInvoice({ opp, quote, unit, version, proposalToken }) {
+  if (isUploadedQuoteVersion(version)) {
+    const url = URL.createObjectURL(await uploadedQuoteBlob(version, proposalToken));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = invoiceFileName({ quote, version });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    return;
+  }
   const doc = await buildDocFor({ opp, quote, unit, version });
   doc.save(invoiceFileName({ quote, version }));
 }
@@ -637,7 +663,8 @@ export async function downloadInvoice({ opp, quote, unit, version }) {
  * A blob: URL of the PDF, for showing it in the browser. The caller owns the
  * URL and must pass it to URL.revokeObjectURL when the preview closes.
  */
-export async function invoicePreviewUrl({ opp, quote, unit, version }) {
+export async function invoicePreviewUrl({ opp, quote, unit, version, proposalToken }) {
+  if (isUploadedQuoteVersion(version)) return URL.createObjectURL(await uploadedQuoteBlob(version, proposalToken));
   const doc = await buildDocFor({ opp, quote, unit, version });
   return URL.createObjectURL(doc.output("blob"));
 }

@@ -319,7 +319,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
         </div>
       ) : (
         <p className="row-meta">
-          Nothing ordered for this job. Anything you request from Inventory is ordered there (<Link to="/inventory?tab=orders">Inventory → Purchase orders</Link>); it goes straight to this job when it arrives.
+          Nothing ordered for this job. Anything you request from Inventory is ordered by Procurement; it goes straight to this job when it arrives.
         </p>
       )}
 

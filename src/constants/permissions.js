@@ -19,6 +19,9 @@ export const PERMISSIONS = {
 
   PROCUREMENT_READ: "procurement.read",
   PROCUREMENT_UPDATE: "procurement.update",
+  CONSTRUCTION_UPDATE: "construction.update",
+  INVOICING_CREATE: "invoicing.create",
+  INVOICING_UPDATE: "invoicing.update",
   PROCUREMENT_APPROVE: "procurement.approve",
 
   ADMIN_CREATE: "admin.create",
@@ -59,6 +62,7 @@ export const PAGE_CODES = {
   PROPOSALS: "proposals",
   MARKETING: "marketing",
   INVENTORY: "inventory",
+  PURCHASING: "purchasing", // the Procurement page: purchase orders (code differs: "procurement" is Product Allocation)
   APPROVALS: "approvals",
   PROCUREMENT: "procurement",
   CONSTRUCTION: "construction",

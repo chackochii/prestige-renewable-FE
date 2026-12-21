@@ -61,7 +61,7 @@ export default function ReopenApprovals({ job, onReopen, canReopen = false }) {
           }
         >
           <Alert tone="warning" style={{ marginBottom: 12 }}>
-            The job returns to the Approvals stage. Procurement is notified, and any purchase orders already raised are flagged for review.
+            The job returns to the Approvals stage. Product Allocation is notified, and any purchase orders already raised are flagged for review.
           </Alert>
           <label htmlFor="reopen-reason" className="row-title" style={{ display: "block", marginBottom: 6 }}>
             Reason <span aria-hidden="true">*</span>

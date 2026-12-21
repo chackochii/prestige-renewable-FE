@@ -1,5 +1,5 @@
 // Inventory → Products: every product with this unit's stock. Search, filter
-// by category or low stock; click one for its warehouses, serials and history.
+// by category, warehouse or low stock; click one for its warehouses, serials and history.
 
 import { useCallback, useEffect, useState } from "react";
 import { Boxes, Plus, Trash2 } from "lucide-react";
@@ -24,9 +24,10 @@ import { qty } from "./inventoryOptions";
 export default function ProductsTab({ unitId, basics, onChanged }) {
   const { hasPermission } = useAuth();
   const [categoryId, setCategoryId] = useUrlParam("category");
+  const [warehouseId, setWarehouseId] = useUrlParam("warehouse");
   const [stockFilter, setStockFilter] = useUrlParam("stock");
   const { search, setSearch, term } = useUrlSearch();
-  const [page, setPage] = usePageParam(`${categoryId}|${stockFilter}|${term}`);
+  const [page, setPage] = usePageParam(`${categoryId}|${warehouseId}|${stockFilter}|${term}`);
   const [state, setState] = useState({ items: [], total: 0, loading: true, error: "" });
   const [openId, setOpenId] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -34,7 +35,6 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
   const canDelete = hasPermission(PERMISSIONS.INVENTORY_DELETE);
-  const showCost = hasPermission(PERMISSIONS.PRICING_COST_READ);
 
   const load = useCallback(async () => {
     if (!unitId) return;
@@ -43,6 +43,7 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
       const result = await listProducts({
         businessUnitId: unitId,
         ...(categoryId ? { categoryId } : {}),
+        ...(warehouseId ? { warehouseId } : {}),
         ...(term ? { search: term } : {}),
         ...(stockFilter === "low" ? { lowStock: 1 } : {}),
         includeInactive: stockFilter === "inactive" ? 1 : undefined,
@@ -53,7 +54,7 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
     } catch (err) {
       setState((s) => ({ ...s, loading: false, error: getErrorMessage(err, "Could not load the products.") }));
     }
-  }, [unitId, categoryId, term, stockFilter, page]);
+  }, [unitId, categoryId, warehouseId, term, stockFilter, page]);
 
   useEffect(() => {
     load();
@@ -65,7 +66,8 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
   };
   const { items, total, loading, error } = state;
   const rows = stockFilter === "inactive" ? items.filter((p) => !p.isActive) : items;
-  const filtered = Boolean(term || categoryId || stockFilter);
+  const filtered = Boolean(term || categoryId || warehouseId || stockFilter);
+  const warehouse = basics.warehouses.find((w) => String(w.id) === String(warehouseId));
 
   return (
     <>
@@ -76,6 +78,14 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
           {basics.categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
+            </option>
+          ))}
+        </select>
+        <select className="select" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} aria-label="Warehouse">
+          <option value="">Every warehouse</option>
+          {basics.warehouses.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
             </option>
           ))}
         </select>
@@ -92,6 +102,11 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
       </div>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
+      {warehouse ? (
+        <p className="row-meta" style={{ marginBottom: 8 }}>
+          Showing the products held in {warehouse.name}; on hand, reserved and free are for this warehouse only.
+        </p>
+      ) : null}
 
       <div className="card card-pad">
         {loading && !rows.length ? (
@@ -112,9 +127,8 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
                   <th>On hand</th>
                   <th>Reserved</th>
                   <th>Free</th>
-                  {showCost ? <th>Cost price</th> : null}
                   <th>Sells at</th>
-                  {showCost ? <th>Stock value</th> : null}
+                  <th>Stock value</th>
                   {canDelete ? <th aria-label="Delete" /> : null}
                 </tr>
               </thead>
@@ -143,9 +157,8 @@ export default function ProductsTab({ unitId, basics, onChanged }) {
                         <span className="row-meta">Service — not stocked</span>
                       </td>
                     )}
-                    {showCost ? <td data-label="Cost price">{p.cost === null || p.cost === undefined ? <Badge tone="warning">No cost</Badge> : formatCurrency(p.cost, { withCents: true })}</td> : null}
                     <td data-label="Sells at">{p.salesPrice === null ? <Badge tone="warning">No price</Badge> : formatCurrency(p.salesPrice, { withCents: true })}</td>
-                    {showCost ? <td data-label="Stock value">{p.stocked && p.stock?.value !== undefined ? formatCurrency(p.stock.value) : "—"}</td> : null}
+                    <td data-label="Stock value">{p.stocked && p.stock?.value !== undefined ? formatCurrency(p.stock.value) : "—"}</td>
                     {canDelete ? (
                       <td data-label="" style={{ textAlign: "right" }}>
                         <button

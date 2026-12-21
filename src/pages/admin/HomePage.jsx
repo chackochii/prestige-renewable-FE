@@ -14,19 +14,17 @@ import { oppTitle } from "@/helpers/opportunity";
 import { waitingForGroups } from "@/helpers/waitingFor";
 import { boardPathFor, enabledStagesFor, stageById } from "@/constants/stages";
 import { PERMISSIONS } from "@/constants/permissions";
-import { isOverdue, periodStart, slaStatus, timeAgo } from "@/helpers/dateTimeHelpers";
+import { daysSince, periodStart, slaStatus, timeAgo } from "@/helpers/dateTimeHelpers";
 import { approvalTimers } from "@/helpers/approvals";
 import { firstName } from "@/utils/text";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
-import { useOpportunities } from "@/hooks/useOpportunities";
+import { useHomeSummary } from "@/hooks/useHomeSummary";
 import { useUnitUsers } from "@/hooks/useUnitUsers";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchRaisedRequests } from "@/slices/collaborationSlice";
 
 const TONE_COLOR = { success: "var(--brand)", warning: "var(--warning)", danger: "var(--danger)" };
-
-const owners = (o) => [o.leadOwnerId, o.estimatorId, o.salespersonId, o.deliveryOwnerId].filter(Boolean);
 
 // One colour per stage for the activity chips (see .stage-chip).
 const STAGE_CHIP_COLORS = {
@@ -50,7 +48,15 @@ export default function HomePage() {
   const { unit, unitId } = useBusinessUnit();
   const raisedRequests = useAppSelector((s) => s.collaboration.raised);
   const canReadLeads = hasPermission(PERMISSIONS.LEADS_READ);
-  const { items, status, error, ready } = useOpportunities({}, { enabled: canReadLeads });
+  // Counted by the API across every record. "This month" is the month as the unit counts it, not the viewer's browser.
+  const summary = useHomeSummary({
+    unitId,
+    closedSince: periodStart("month", unit?.timezone).toISOString(),
+    idleDays: approvalTimers(unit).idleDays,
+    enabled: canReadLeads,
+  });
+  const { error } = summary;
+  const ready = !canReadLeads || Boolean(summary.data);
   const { users, userName } = useUnitUsers();
 
   // What this person is waiting on from other teams (see the Waiting For card).
@@ -59,28 +65,12 @@ export default function HomePage() {
   }, [unitId, dispatch]);
 
   const data = useMemo(() => {
-    const active = items.filter((o) => o.lifecycle === "Active");
-    const leads = active.filter((o) => Number(o.stage) === 1);
-    const pipeline = active.filter((o) => Number(o.stage) >= 2);
-    const overdue = active.filter((o) => isOverdue(o.slaDueAt));
-    const mine = active.filter((o) => owners(o).includes(user.id));
-    // The week / month / quarter as the unit counts it, not the viewer's browser.
-    const since = periodStart("month", unit?.timezone);
-    const closed = items.filter(
-      (o) => ["Won", "Closed"].includes(o.lifecycle) && new Date(o.closedAt || o.updatedAt) >= since,
-    );
-    const byStage = enabledStagesFor(unit).map((s) => ({
-      ...s,
-      count: active.filter((o) => Number(o.stage) === s.id).length,
-    }));
-    const health = { success: 0, warning: 0, danger: 0 };
-    pipeline.forEach((o) => {
-      const tone = slaStatus(o.slaDueAt).tone;
-      health[tone === "neutral" ? "success" : tone] += 1;
-    });
-    const activity = [...items].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 7);
+    const counts = summary.data?.counts;
+    const mine = summary.data?.mine ?? [];
+    const lists = summary.data?.attention ?? { overdue: [], nextAction: [], idle: [], qualified: [] };
+    const byStage = enabledStagesFor(unit).map((s) => ({ ...s, count: counts?.byStage[s.id] ?? 0 }));
     const attention = [
-      ...overdue.map((o) => ({
+      ...lists.overdue.map((o) => ({
         id: `sla-${o.id}`,
         oppId: o.id,
         tone: "danger",
@@ -88,50 +78,54 @@ export default function HomePage() {
         meta: `${stageById(o.stage).label} · ${slaStatus(o.slaDueAt).label}`,
         cta: "Open opportunity",
       })),
-      ...leads
-        .filter((o) => o.nextActionDueAt && isOverdue(o.nextActionDueAt) && !isOverdue(o.slaDueAt))
-        .map((o) => ({
-          id: `next-${o.id}`,
-          oppId: o.id,
-          tone: "warning",
-          title: oppTitle(o),
-          meta: `Next action overdue · ${o.nextAction || "no action set"}`,
-          cta: "Review lead",
-        })),
+      ...lists.nextAction.map((o) => ({
+        id: `next-${o.id}`,
+        oppId: o.id,
+        tone: "warning",
+        title: oppTitle(o),
+        meta: `Next action overdue · ${o.nextAction || "no action set"}`,
+        cta: "Review lead",
+      })),
       // Jobs sitting at approvals with nothing happening (TR-02, the unit's limit).
-      ...active
-        .filter((o) => Number(o.stage) === 5 && !isOverdue(o.slaDueAt))
-        .map((o) => ({ o, days: Math.floor((Date.now() - new Date(o.lastActivityAt || o.updatedAt).getTime()) / 86400000) }))
-        .filter(({ days }) => days > approvalTimers(unit).idleDays)
-        .map(({ o, days }) => ({
-          id: `idle-${o.id}`,
-          oppId: o.id,
-          tone: "warning",
-          title: oppTitle(o),
-          meta: `Approvals · no activity for ${days} days`,
-          cta: "Open approvals",
-        })),
-      ...leads
-        .filter((o) => o.qualification === "qualified")
-        .map((o) => ({
-          id: `potential-${o.id}`,
-          oppId: o.id,
-          tone: "success",
-          title: oppTitle(o),
-          meta: "Potential client - ready for estimation team inputs",
-          cta: o.estimatorId ? "Advance to estimation" : "Assign an estimator",
-        })),
+      ...lists.idle.map((o) => ({
+        id: `idle-${o.id}`,
+        oppId: o.id,
+        tone: "warning",
+        title: oppTitle(o),
+        meta: `Approvals · no activity for ${daysSince(o.updatedAt)} days`,
+        cta: "Open approvals",
+      })),
+      ...lists.qualified.map((o) => ({
+        id: `potential-${o.id}`,
+        oppId: o.id,
+        tone: "success",
+        title: oppTitle(o),
+        meta: "Potential client - ready for estimation team inputs",
+        cta: o.estimatorId ? "Advance to estimation" : "Assign an estimator",
+      })),
     ].slice(0, 6);
     // Handoffs on the viewer's own jobs that another team has to move.
-    const waiting = waitingForGroups(active, {
+    const waiting = waitingForGroups(mine, {
       ownedBy: user.id,
       userName,
       timeZone: unit?.timezone,
       requests: raisedRequests,
       user,
     });
-    return { active, leads, pipeline, overdue, mine, closed, byStage, health, activity, attention, waiting };
-  }, [items, user, unit, userName, raisedRequests]);
+    return {
+      leads: counts?.leads ?? 0,
+      pipeline: counts?.pipeline ?? 0,
+      mineCount: counts?.mine ?? 0,
+      overdue: counts?.overdue ?? 0,
+      closed: counts?.closed ?? 0,
+      health: counts?.health ?? { success: 0, warning: 0, danger: 0 },
+      mine,
+      byStage,
+      activity: summary.data?.activity ?? [],
+      attention,
+      waiting,
+    };
+  }, [summary.data, user, unit, userName, raisedRequests]);
 
   const healthTotal = Math.max(1, data.health.success + data.health.warning + data.health.danger);
   const donut = {
@@ -153,7 +147,7 @@ export default function HomePage() {
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      {status === "loading" && !ready ? <LoadingState label="Loading the unit…" /> : null}
+      {summary.loading ? <LoadingState label="Loading the unit…" /> : null}
       {!canReadLeads ? (
         <Alert tone="info">
           Your roles don't include access to leads and the pipeline in {unit?.name}, so the figures below stay at
@@ -165,14 +159,14 @@ export default function HomePage() {
         <StatCard
           icon={<Briefcase size={17} />}
           label="Leads to Qualify"
-          value={data.leads.length}
+          value={data.leads}
           hint={canReadLeads ? <Link to="/leads">Open leads</Link> : null}
           style={{ "--i": 0 }}
         />
-        <StatCard icon={<Layers size={17} />} label="Active Jobs" value={data.pipeline.length} style={{ "--i": 1 }} />
-        <StatCard icon={<UserCheck size={17} />} label="My Work" value={data.mine.length} style={{ "--i": 2 }} />
-        <StatCard icon={<TriangleAlert size={17} />} label="Past SLA" value={data.overdue.length} style={{ "--i": 3 }} />
-        <StatCard icon={<CircleCheck size={17} />} label="Closed This Month" value={data.closed.length} style={{ "--i": 4 }} />
+        <StatCard icon={<Layers size={17} />} label="Active Jobs" value={data.pipeline} style={{ "--i": 1 }} />
+        <StatCard icon={<UserCheck size={17} />} label="My Work" value={data.mineCount} style={{ "--i": 2 }} />
+        <StatCard icon={<TriangleAlert size={17} />} label="Past SLA" value={data.overdue} style={{ "--i": 3 }} />
+        <StatCard icon={<CircleCheck size={17} />} label="Closed This Month" value={data.closed} style={{ "--i": 4 }} />
       </div>
 
       <div className="grid-2">
@@ -248,13 +242,13 @@ export default function HomePage() {
           </Card>
 
           <Card title="Pipeline Health" style={{ marginTop: 20 }}>
-            {data.pipeline.length === 0 ? (
+            {data.pipeline === 0 ? (
               <p className="lede">No qualified opportunities in the pipeline yet.</p>
             ) : (
               <div className="donut-wrap">
                 <div className="donut" style={donut}>
                   <div className="donut-center">
-                    <strong>{data.pipeline.length}</strong>
+                    <strong>{data.pipeline}</strong>
                     <span>deals</span>
                   </div>
                 </div>

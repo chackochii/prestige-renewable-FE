@@ -12,7 +12,7 @@ import NumberInput from "@/components/NumberInput";
 import { PERMISSIONS } from "@/constants/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/services/api/client";
-import { createProduct, updateProduct } from "@/services/api/inventoryApi";
+import { createProduct, setSupplierPrice, updateProduct } from "@/services/api/inventoryApi";
 import { parseSerials } from "./inventoryOptions";
 
 const str = (v) => (v === null || v === undefined ? "" : String(v));
@@ -94,7 +94,10 @@ export default function ProductFormModal({ product = null, unitId, warehouses = 
     setSaving(true);
     setError("");
     try {
-      onSaved?.(editing ? await updateProduct(product.id, body) : await createProduct(body));
+      const saved = editing ? await updateProduct(product.id, body) : await createProduct(body);
+      // On an existing product, the price from the chosen supplier is its own call.
+      if (editing && canPrice && form.supplierId && form.unitCost !== "") await setSupplierPrice(product.id, { supplierId: Number(form.supplierId), unitCost: form.unitCost });
+      onSaved?.(saved);
     } catch (err) {
       setError(getErrorMessage(err, "Could not save the product."));
       if (err.errors) setErrors(Object.fromEntries(err.errors.filter((e) => e.field).map((e) => [e.field, e.message])));
@@ -179,11 +182,9 @@ export default function ProductFormModal({ product = null, unitId, warehouses = 
                 ))}
               </select>
             </Field>
-            {!editing ? (
-              <Field label="Purchase price (ex GST)">
-                <NumberInput value={form.unitCost} min={0} step={1} onChange={(v) => set("unitCost", v)} />
-              </Field>
-            ) : null}
+            <Field label="Purchase price (ex GST)" hint={editing ? "from the supplier above; blank leaves the saved price" : undefined}>
+              <NumberInput value={form.unitCost} min={0} step={1} onChange={(v) => set("unitCost", v)} />
+            </Field>
             <Field label="Sales price (ex GST)" hint="leave blank to use cost + margin">
               <NumberInput value={form.salesPriceOverride} min={0} step={1} onChange={(v) => set("salesPriceOverride", v)} />
             </Field>

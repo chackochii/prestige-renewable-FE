@@ -2,7 +2,7 @@
 // how much of each job's BOQ is issued, held, on order or still short. Open a
 // job to hold stock for it, let it go, or issue what is held (naming serial
 // numbers for serialised products).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { HardHat } from "lucide-react";
 import Alert from "@/components/Alert";
@@ -10,7 +10,9 @@ import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
+import Pagination from "@/components/Pagination";
 import { PERMISSIONS } from "@/constants/permissions";
+import { PAGE_SIZE } from "@/helpers/pagination";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/services/api/client";
 import { getJobStock, issueJobStock, listStockJobs, releaseJobStock } from "@/services/api/inventoryApi";
@@ -154,17 +156,23 @@ function JobModal({ jobId, onClose, onChanged }) {
 }
 
 export default function JobsTab({ unitId, onChanged }) {
-  const [state, setState] = useState({ items: [], loading: true, error: "" });
+  const [state, setState] = useState({ items: [], total: 0, loading: true, error: "" });
   const [openId, setOpenId] = useState(null);
+  // The page belongs to one unit's list: another unit starts at its first page.
+  const [paged, setPaged] = useState({ unitId, page: 1 });
+  const page = paged.unitId === unitId ? paged.page : 1;
+  const asked = useRef(0);
   const load = useCallback(async () => {
     if (!unitId) return;
+    const mine = ++asked.current; // a slower, older answer must not replace a newer one
     setState((s) => ({ ...s, loading: true, error: "" }));
     try {
-      setState({ items: (await listStockJobs({ businessUnitId: unitId })) || [], loading: false, error: "" });
+      const r = await listStockJobs({ businessUnitId: unitId, page, pageSize: PAGE_SIZE });
+      if (mine === asked.current) setState({ items: r.items, total: r.total, loading: false, error: "" });
     } catch (err) {
-      setState((s) => ({ ...s, loading: false, error: getErrorMessage(err, "Could not load the jobs.") }));
+      if (mine === asked.current) setState((s) => ({ ...s, loading: false, error: getErrorMessage(err, "Could not load the jobs.") }));
     }
-  }, [unitId]);
+  }, [unitId, page]);
   useEffect(() => {
     load();
   }, [load]);
@@ -176,7 +184,7 @@ export default function JobsTab({ unitId, onChanged }) {
         {loading && !items.length ? (
           <LoadingState label="Loading jobs…" />
         ) : !items.length ? (
-          <EmptyState icon={<HardHat size={28} strokeWidth={1.5} />} title="No jobs being supplied" body="Jobs in procurement & delivery or construction appear here with what their BOQ needs from stock." />
+          <EmptyState icon={<HardHat size={28} strokeWidth={1.5} />} title="No jobs being supplied" body="Jobs in product allocation or construction appear here with what their BOQ needs from stock." />
         ) : (
           <div className="table-wrap">
             <table className="table clickable stack">
@@ -201,7 +209,7 @@ export default function JobsTab({ unitId, onChanged }) {
                       </div>
                       <div className="row-meta">{[j.customer, j.suburb].filter(Boolean).join(" · ")}</div>
                     </td>
-                    <td data-label="Stage">{j.stage === 6 ? "Procurement" : "Construction"}</td>
+                    <td data-label="Stage">{j.stage === 6 ? "Product Allocation" : "Construction"}</td>
                     <td data-label="Issued / needed">{qty(j.issued)} / {qty(j.needed)}</td>
                     <td data-label="Held">{qty(j.reserved)}</td>
                     <td data-label="Requested / on order">{qty(j.onOrder + (j.requested || 0))}</td>
@@ -212,6 +220,7 @@ export default function JobsTab({ unitId, onChanged }) {
             </table>
           </div>
         )}
+        <Pagination page={page} total={state.total} pageSize={PAGE_SIZE} onPageChange={(next) => setPaged({ unitId, page: next })} noun="jobs" loading={loading} />
       </div>
       {openId ? <JobModal jobId={openId} onClose={() => setOpenId(null)} onChanged={() => { load(); onChanged?.(); }} /> : null}
     </>

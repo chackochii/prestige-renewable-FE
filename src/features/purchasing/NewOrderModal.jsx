@@ -1,5 +1,6 @@
-// Inventory → Purchase orders → New purchase order: pick a supplier, add the
-// products and quantities, and raise the order for approval. It needs no job —
+// Procurement → Purchase orders → New purchase order: pick a supplier, add the
+// products and quantities, add any additional items (freight, consumables - not
+// stocked products), and raise the order for approval. It needs no job —
 // use it for restocking; orders for jobs come from the To order tab.
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
@@ -13,6 +14,7 @@ import { formatCurrency } from "@/utils/formatCurrency";
 
 const labelOf = (p) => [p.name, [p.brand, p.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
 const blank = () => ({ productId: "", quantity: 1, unitCost: "" });
+const blankExtra = () => ({ description: "", quantity: 1, unitCost: "" });
 
 export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
   const activeWarehouses = basics.warehouses.filter((w) => w.isActive);
@@ -21,6 +23,7 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
   const [eta, setEta] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState([blank()]);
+  const [extras, setExtras] = useState([]);
   const [products, setProducts] = useState([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -41,7 +44,9 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
   const costOf = (l) => (l.unitCost !== "" ? Number(l.unitCost) : priceFor(l.productId));
   const set = (i, patch) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch } : l)));
   const filled = lines.filter((l) => l.productId && Number(l.quantity) > 0);
-  const total = filled.reduce((s, l) => s + Number(l.quantity) * (costOf(l) || 0), 0);
+  const setExtra = (i, patch) => setExtras((xs) => xs.map((x, n) => (n === i ? { ...x, ...patch } : x)));
+  const filledExtras = extras.filter((x) => x.description.trim() && Number(x.quantity) > 0);
+  const total = filled.reduce((s, l) => s + Number(l.quantity) * (costOf(l) || 0), 0) + filledExtras.reduce((s, x) => s + Number(x.quantity) * (Number(x.unitCost) || 0), 0);
 
   const save = async () => {
     setSaving(true);
@@ -54,6 +59,7 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
           warehouseId: Number(warehouseId),
           eta: eta || undefined,
           notes: notes || undefined,
+          extras: filledExtras.map((x) => ({ description: x.description.trim(), quantity: Number(x.quantity), unitCost: Number(x.unitCost) || 0 })),
           lines: filled.map((l) => ({ productId: Number(l.productId), quantity: Number(l.quantity), ...(l.unitCost !== "" ? { unitCost: Number(l.unitCost) } : {}) })),
         }),
       );
@@ -158,6 +164,47 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
       </div>
       <button type="button" className="btn btn-sm btn-ghost" onClick={() => setLines((ls) => [...ls, blank()])}>
         <Plus size={14} /> Add a product
+      </button>
+
+      <div className="row-meta" style={{ margin: "16px 0 6px" }}>
+        Additional items - freight, consumables or anything that is not a stocked product. They go on the order and its total, and are not received into stock.
+      </div>
+      {extras.length ? (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Description</th>
+                <th>Quantity</th>
+                <th>Unit cost (ex GST)</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {extras.map((x, i) => (
+                <tr key={i}>
+                  <td>
+                    <input value={x.description} maxLength={200} placeholder="e.g. Freight" onChange={(e) => setExtra(i, { description: e.target.value })} />
+                  </td>
+                  <td>
+                    <NumberInput value={x.quantity} min={0} onChange={(v) => setExtra(i, { quantity: v })} />
+                  </td>
+                  <td>
+                    <NumberInput value={x.unitCost} min={0} step={1} onChange={(v) => setExtra(i, { unitCost: v })} />
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-sm btn-ghost" aria-label="Remove item" onClick={() => setExtras((xs) => xs.filter((_, n) => n !== i))}>
+                      <Trash2 size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExtras((xs) => [...xs, blankExtra()])}>
+        <Plus size={14} /> Add an additional item
       </button>
     </Modal>
   );

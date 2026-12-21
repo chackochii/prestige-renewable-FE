@@ -20,6 +20,8 @@ const EVENT_LABELS = {
   "assignment.coordinator": "Operations coordinator assigned",
   "stage.advanced": "Stage advanced",
   "lifecycle.changed": "Won / lost / closed",
+  "customer_payment.accepted": "Customer accepted an invoice",
+  "customer_payment.receipt_submitted": "Payment receipt to check",
   "sla.overdue": "SLA overdue",
   "lead.captured": "New lead captured",
   "estimation.on_hold": "Estimation on hold",

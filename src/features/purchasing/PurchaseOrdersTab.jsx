@@ -2,9 +2,9 @@
 // send, record the supplier's confirmation and delivery date, and receive
 // goods line by line — a part delivery is fine. Serial numbers of serialised
 // products are optional as they arrive.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { FileText, Plus } from "lucide-react";
+import { FileText, Mail, Plus } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
@@ -12,21 +12,51 @@ import Field from "@/components/Field";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import NumberInput from "@/components/NumberInput";
+import Pagination from "@/components/Pagination";
 import Tabs from "@/components/Tabs";
 import { PERMISSIONS } from "@/constants/permissions";
 import { formatDate } from "@/helpers/dateTimeHelpers";
+import { downloadPurchaseOrderPdf, purchaseOrderFileName } from "@/helpers/purchaseOrderPdf";
+import { PAGE_SIZE } from "@/helpers/pagination";
+import { openMailApp } from "@/helpers/proposals";
+import { purchaseOrderEmail, purchaseOrderLink } from "@/helpers/purchaseOrderEmail";
 import { useAuth } from "@/hooks/useAuth";
 import { useUrlParam } from "@/hooks/useUrlParam";
 import { getErrorMessage } from "@/services/api/client";
 import { deletePurchaseOrder, listPurchaseOrders, purchaseOrderAction } from "@/services/api/inventoryApi";
 import { formatCurrency } from "@/utils/formatCurrency";
-import { parseSerials, poStatus, qty } from "./inventoryOptions";
+import { parseSerials, poStatus, qty } from "@/features/inventory/inventoryOptions";
+import EditOrderModal from "./EditOrderModal";
 import NewOrderModal from "./NewOrderModal";
 import PurchaseOrderPdfModal from "./PurchaseOrderPdfModal";
+import ReraiseModal from "./ReraiseModal";
+
+// What an order covers: the first few lines, then "+N more", instead of one long run-on sentence.
+const SHOWN = 3;
+function Covers({ po }) {
+  const items = [...po.lines.map((l) => `${qty(l.quantity)} ${l.unit} ${l.label}`), ...(po.extras ?? []).map((x) => `${qty(x.quantity)} × ${x.description}`)];
+  return (
+    <div style={{ display: "grid", gap: 2 }}>
+      {items.slice(0, SHOWN).map((t, i) => (
+        <div key={i}>{t}</div>
+      ))}
+      {items.length > SHOWN ? (
+        <div className="row-meta" title={items.slice(SHOWN).join("\n")}>
+          +{items.length - SHOWN} more
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+const CHASE_AFTER_DAYS = 3;
+// Whole days since the order went to the supplier, when it still has no answer.
+const waitingDays = (po) => (po.status === "sent" && !po.supplierResponse && po.sentAt ? Math.floor((Date.now() - new Date(po.sentAt).getTime()) / 86400000) : 0);
 
 const TABS = [
   { key: "open", label: "Open" },
   { key: "awaiting_approval", label: "Awaiting approval" },
+  { key: "rejected", label: "Rejected" },
   { key: "delivered", label: "Received" },
   { key: "", label: "All" },
 ];
@@ -106,10 +136,18 @@ function ReceiveModal({ po, onClose, onDone }) {
 export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
   const { user, hasPermission, isSuperAdmin } = useAuth();
   const [tab, setTab] = useUrlParam("po", "open");
-  const [state, setState] = useState({ items: [], counts: {}, loading: true, error: "" });
+  const [state, setState] = useState({ items: [], counts: {}, total: 0, loading: true, error: "" });
+  // The page belongs to one list: another tab or unit starts at its first page.
+  const listKey = `${unitId}:${tab}`;
+  const [paged, setPaged] = useState({ key: listKey, page: 1 });
+  const page = paged.key === listKey ? paged.page : 1;
+  const latest = useRef(0); // a slower, older request must not overwrite a newer one
   const [receiving, setReceiving] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [reraising, setReraising] = useState(null);
   const [pdf, setPdf] = useState(null); // { po, sent }
+  const [prepared, setPrepared] = useState(null); // the supplier email just opened: { po, email, fileName }
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
   const canApprove = hasPermission(PERMISSIONS.INVENTORY_APPROVE);
@@ -118,24 +156,35 @@ export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
   const load = useCallback(async () => {
     if (!unitId) return;
     setState((s) => ({ ...s, loading: true, error: "" }));
+    const asked = ++latest.current;
     try {
-      const r = await listPurchaseOrders({ businessUnitId: unitId, ...(tab ? { status: tab } : {}) });
-      setState({ items: r.items, counts: r.counts || {}, loading: false, error: "" });
+      const r = await listPurchaseOrders({ businessUnitId: unitId, ...(tab ? { status: tab } : {}), page, pageSize: PAGE_SIZE });
+      if (asked !== latest.current) return;
+      setState({ items: r.items, counts: r.counts || {}, total: r.total, loading: false, error: "" });
     } catch (err) {
+      if (asked !== latest.current) return;
       setState((s) => ({ ...s, loading: false, error: getErrorMessage(err, "Could not load the purchase orders.") }));
     }
-  }, [unitId, tab]);
+  }, [unitId, tab, page]);
   useEffect(() => {
     load();
   }, [load]);
 
-  const act = async (po, action, body) => {
+  // The email to the supplier, with the order's details, in the sender's mail app; the PDF downloads alongside.
+  const prepareEmail = (po, reminder = false) => {
+    const email = purchaseOrderEmail({ po, link: purchaseOrderLink(po.linkToken), sender: user, reminder });
+    openMailApp(email.mailUrl);
+    downloadPurchaseOrderPdf(po);
+    setPrepared({ po, email, fileName: purchaseOrderFileName(po) });
+  };
+
+  const act = async (po, action, body, { reminder = false } = {}) => {
     setBusy(po.id);
     setError("");
     try {
       const updated = await purchaseOrderAction(po.id, action, body);
-      // Sending produces the supplier's copy: show it straight away.
-      if (action === "send" && updated) setPdf({ po: updated, sent: true });
+      // Sending (or emailing again) opens the supplier email and downloads the PDF to attach.
+      if ((action === "send" || action === "link") && updated?.linkToken) prepareEmail(updated, reminder);
       await load();
       onChanged?.();
     } catch (err) {
@@ -171,6 +220,29 @@ export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
         </div>
       ) : null}
       {error || state.error ? <Alert tone="danger">{error || state.error}</Alert> : null}
+      {prepared ? (
+        <Alert tone="success" style={{ marginBottom: 12 }}>
+          <strong>{prepared.po.number} {prepared.po.status === "sent" ? "is marked as sent." : "- email ready."}</strong>{" "}
+          {prepared.email.to
+            ? `An email to ${prepared.po.supplier.name} (${prepared.email.to}) has opened in your email app, with the order's items (no prices) and a link where they accept or reject it.`
+            : `An email has opened in your email app, but ${prepared.po.supplier.name} has no email address saved - add one in the To field.`}{" "}
+          Attach <strong>{prepared.fileName}</strong> (it was just downloaded).
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            <a className="btn btn-sm btn-ghost" href={prepared.email.gmailUrl} target="_blank" rel="noreferrer">
+              <Mail size={14} /> Open in Gmail
+            </a>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => openMailApp(prepared.email.mailUrl)}>
+              Open email app again
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => downloadPurchaseOrderPdf(prepared.po)}>
+              Download PDF again
+            </button>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPrepared(null)}>
+              Dismiss
+            </button>
+          </div>
+        </Alert>
+      ) : null}
       <div className="card card-pad">
         {loading && !items.length ? (
           <LoadingState label="Loading orders…" />
@@ -206,7 +278,7 @@ export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
                       </td>
                       <td data-label="Supplier">{po.supplier?.name}</td>
                       <td data-label="Covers">
-                        {inv ? po.lines.map((l) => `${qty(l.quantity)} ${l.unit} ${l.label}`).join("; ") : `${po.boqKeys.length} BOQ line${po.boqKeys.length === 1 ? "" : "s"}`}
+                        {inv ? <Covers po={po} /> : `${po.boqKeys.length} BOQ line${po.boqKeys.length === 1 ? "" : "s"}`}
                         <div className="row-meta">
                           {po.jobs.map((j, i) => (
                             <span key={j.id}>
@@ -217,10 +289,23 @@ export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
                           {!po.jobs.length ? "Restock only" : ""}
                         </div>
                       </td>
-                      <td data-label="Total">{formatCurrency(po.total, { withCents: true })}</td>
+                      <td data-label="Total">
+                        {formatCurrency(po.total, { withCents: true })}
+                        {inv && po.status === "draft" && !(po.total > 0) ? <div><Badge tone="warning">No prices</Badge></div> : null}
+                      </td>
                       <td data-label="Status">
                         <Badge tone={s.tone}>{s.label}</Badge>
                         {po.reviewFlag ? <Badge tone="warning">Review</Badge> : null}
+                        {po.supplierResponse ? (
+                          <div className="row-meta" style={{ whiteSpace: "normal", marginTop: 4 }}>
+                            {po.supplierResponse.decision === "accepted" ? "Accepted" : "Rejected"} by {po.supplierResponse.name} · {formatDate(po.supplierResponse.at)}
+                            {po.supplierResponse.note ? ` — “${po.supplierResponse.note}”` : ""}
+                          </div>
+                        ) : po.status === "sent" ? (
+                          <div className="row-meta">
+                            {waitingDays(po) >= CHASE_AFTER_DAYS ? <Badge tone="warning">No answer · {waitingDays(po)} days</Badge> : "Waiting for the supplier"}
+                          </div>
+                        ) : null}
                       </td>
                       <td data-label="" style={{ textAlign: "right" }}>
                         {inv ? (
@@ -235,7 +320,26 @@ export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
                               <button type="button" className="btn btn-sm btn-primary" disabled={busy === po.id} onClick={() => act(po, "send")}>Send to supplier</button>
                             ) : null}
                             {po.status === "draft" && canWrite ? (
+                              <button type="button" className="btn btn-sm btn-ghost" disabled={busy === po.id} onClick={() => setEditing(po)}>Edit</button>
+                            ) : null}
+                            {po.status === "draft" && canWrite ? (
                               <button type="button" className="btn btn-sm btn-ghost" disabled={busy === po.id} onClick={() => remove(po)}>Delete</button>
+                            ) : null}
+                            {po.status === "sent" && canWrite && waitingDays(po) >= CHASE_AFTER_DAYS ? (
+                              <button type="button" className="btn btn-sm btn-primary" disabled={busy === po.id} onClick={() => act(po, "link", undefined, { reminder: true })} title="Open a reminder email to the supplier">
+                                <Mail size={14} /> Send reminder
+                              </button>
+                            ) : null}
+                            {po.status === "rejected" && canWrite ? (
+                              <button type="button" className="btn btn-sm btn-primary" onClick={() => setReraising(po)} title="Offer the same items to another supplier">Re-raise with another supplier</button>
+                            ) : null}
+                            {po.status === "rejected" && canWrite ? (
+                              <button type="button" className="btn btn-sm btn-primary" disabled={busy === po.id} onClick={() => act(po, "reopen")} title="Back to a draft, to change and send again">Reopen as draft</button>
+                            ) : null}
+                            {["sent", "confirmed", "scheduled"].includes(po.status) && canWrite ? (
+                              <button type="button" className="btn btn-sm btn-ghost" disabled={busy === po.id} onClick={() => act(po, "link")} title="Open the email to the supplier again">
+                                <Mail size={14} /> Email supplier
+                              </button>
                             ) : null}
                             {po.status === "sent" && canWrite ? (
                               <button type="button" className="btn btn-sm btn-ghost" disabled={busy === po.id} onClick={() => act(po, "status", { status: "confirmed" })}>Supplier confirmed</button>
@@ -255,6 +359,7 @@ export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
             </table>
           </div>
         )}
+        <Pagination page={page} total={state.total} pageSize={PAGE_SIZE} onPageChange={(next) => setPaged({ key: listKey, page: next })} noun="purchase orders" loading={state.loading} />
       </div>
       {receiving ? (
         <ReceiveModal
@@ -262,6 +367,30 @@ export default function PurchaseOrdersTab({ unitId, basics, onChanged }) {
           onClose={() => setReceiving(null)}
           onDone={() => {
             setReceiving(null);
+            load();
+            onChanged?.();
+          }}
+        />
+      ) : null}
+      {editing ? (
+        <EditOrderModal
+          po={editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            load();
+            onChanged?.();
+          }}
+        />
+      ) : null}
+      {reraising ? (
+        <ReraiseModal
+          po={reraising}
+          suppliers={basics.suppliers}
+          onClose={() => setReraising(null)}
+          onDone={() => {
+            setReraising(null);
+            setTab("awaiting_approval");
             load();
             onChanged?.();
           }}

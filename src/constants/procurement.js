@@ -8,7 +8,7 @@
 export const PROCUREMENT_STAGE = {
   id: 6,
   key: "procurement",
-  label: "Procurement & delivery",
+  label: "Product Allocation",
   next: { id: 7, key: "site_works", short: "Construction", label: "Construction & commissioning" },
 };
 

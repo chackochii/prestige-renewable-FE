@@ -28,6 +28,7 @@ const PipelinePage = lazy(() => import("@/pages/admin/PipelinePage"));
 const ProposalsPage = lazy(() => import("@/pages/admin/ProposalsPage"));
 const MarketingPage = lazy(() => import("@/pages/admin/MarketingPage"));
 const InventoryPage = lazy(() => import("@/pages/admin/InventoryPage"));
+const PurchasingPage = lazy(() => import("@/pages/admin/PurchasingPage"));
 const ApprovalsPage = lazy(() => import("@/pages/admin/ApprovalsPage"));
 const ProcurementPage = lazy(() => import("@/pages/admin/ProcurementPage"));
 const ConstructionPage = lazy(() => import("@/pages/admin/ConstructionPage"));
@@ -44,6 +45,8 @@ const UsersPage = lazy(() => import("@/pages/admin/UsersPage"));
 const RolesPage = lazy(() => import("@/pages/admin/RolesPage"));
 const PagesPage = lazy(() => import("@/pages/admin/PagesPage"));
 const SuppliersPage = lazy(() => import("@/pages/admin/SuppliersPage"));
+const CrewsPage = lazy(() => import("@/pages/admin/CrewsPage"));
+const CrewCalendarPage = lazy(() => import("@/pages/admin/CrewCalendarPage"));
 const UnitSettingsPage = lazy(() => import("@/pages/admin/UnitSettingsPage"));
 const ConnectionsPage = lazy(() => import("@/pages/admin/ConnectionsPage"));
 const AiSkillsPage = lazy(() => import("@/pages/admin/AiSkillsPage"));
@@ -81,6 +84,7 @@ export const workspaceRoutes = [
   { path: "proposals", element: page(PAGE_CODES.PROPOSALS, <ProposalsPage />) },
   { path: "marketing", element: page(PAGE_CODES.MARKETING, <MarketingPage />) },
   { path: "inventory", element: page(PAGE_CODES.INVENTORY, <InventoryPage />) },
+  { path: "purchasing", element: page(PAGE_CODES.PURCHASING, <PurchasingPage />) },
   { path: "approvals", element: page(PAGE_CODES.APPROVALS, <ApprovalsPage />) },
   {
     path: "procurement",
@@ -90,6 +94,9 @@ export const workspaceRoutes = [
     path: "construction",
     element: page(PAGE_CODES.CONSTRUCTION, <ConstructionPage />),
   },
+  { path: "crew-availability", element: page(PAGE_CODES.CONSTRUCTION, <CrewCalendarPage />) },
+  // The page's old address.
+  { path: "crew-calendar", element: <Navigate to="/crew-availability" replace /> },
   { path: "quotes", element: page(PAGE_CODES.QUOTES, <QuotesPage />) },
   // A lead's quote, sized from its electricity bill (Quotes → New quote).
   { path: "quotes/lead/:id", element: page(PAGE_CODES.QUOTES, <LeadQuotePage />) },
@@ -122,6 +129,7 @@ export const workspaceRoutes = [
     element: page(PAGE_CODES.ADMIN, <ConnectionsPage />),
   },
   { path: "admin/suppliers", element: page(PAGE_CODES.ADMIN, <SuppliersPage />) },
+  { path: "admin/crews", element: page(PAGE_CODES.ADMIN, <CrewsPage />) },
   // The proposal skill: readable by admin readers, changed with skills.manage (checked on the page and by the API).
   {
     path: "admin/skills",

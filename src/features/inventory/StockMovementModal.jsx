@@ -9,7 +9,7 @@ import Field from "@/components/Field";
 import Alert from "@/components/Alert";
 import NumberInput from "@/components/NumberInput";
 import { getErrorMessage } from "@/services/api/client";
-import { listStockJobs, recordMovement } from "@/services/api/inventoryApi";
+import { listStockJobNames, recordMovement } from "@/services/api/inventoryApi";
 import { ADJUSTMENT_REASONS, WRITE_OFF_REASONS, parseSerials, qty } from "./inventoryOptions";
 
 const TITLES = {
@@ -50,7 +50,7 @@ export default function StockMovementModal({ kind, product, unitId, warehouses =
   useEffect(() => {
     if (kind !== "issue" && kind !== "return") return undefined;
     let alive = true;
-    listStockJobs({ businessUnitId: unitId })
+    listStockJobNames({ businessUnitId: unitId })
       .then((list) => alive && setJobs(list || []))
       .catch(() => alive && setJobs([]));
     return () => {
@@ -128,7 +128,7 @@ export default function StockMovementModal({ kind, product, unitId, warehouses =
           </Field>
         ) : null}
         {kind === "issue" || kind === "return" ? (
-          <Field label="Job" hint={jobs.length ? undefined : "jobs in procurement & construction"}>
+          <Field label="Job" hint={jobs.length ? undefined : "jobs in product allocation & construction"}>
             <select value={form.opportunityId} onChange={(e) => set("opportunityId", e.target.value)}>
               <option value="">Pick the job</option>
               {jobs.map((j) => (

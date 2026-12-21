@@ -296,7 +296,7 @@ export default function ApprovalWorkflow({
       ) : null}
       {movedOn ? (
         <Alert tone="info" style={{ marginBottom: 14 }}>
-          Sent to Procurement
+          Sent to Product Allocation
           {job.sentToProcurement?.by ? ` by ${job.sentToProcurement.by}` : ""}
           {job.sentToProcurement?.at ? ` on ${formatDate(job.sentToProcurement.at, { withTime: true })}` : ""} - the approvals are read-only.
           {job.sentToProcurement?.conditionsReviewed ? " Conditions reviewed before sending." : ""} Documents and notes can still be added; to change an approval,

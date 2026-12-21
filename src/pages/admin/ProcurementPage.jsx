@@ -64,14 +64,14 @@ export default function ProcurementPage() {
       />
 
       <div className="stats">
-        <StatCard label="Jobs in procurement" value={counts.inStage} icon={<PackageSearch size={14} />} hint="At the stage now" />
+        <StatCard label="Jobs in product allocation" value={counts.inStage} icon={<PackageSearch size={14} />} hint="At the stage now" />
         <StatCard label="Materials to secure" value={counts.needStock} icon={<ShoppingCart size={14} />} hint="Jobs not fully covered yet" />
         <StatCard label="Open stock requests" value={counts.openRequests} icon={<Truck size={14} />} hint="Waiting on Inventory" />
         <StatCard label="Green Deal jobs" value={counts.greenDeal} icon={<Leaf size={14} />} hint={`Ready for ${PROCUREMENT_STAGE.next.label.toLowerCase()}`} />
       </div>
 
       <Card
-        title="Jobs in procurement"
+        title="Jobs in product allocation"
         icon={<PackageSearch size={16} />}
         sub="Pick a job to reserve its materials."
       >
@@ -83,11 +83,11 @@ export default function ProcurementPage() {
         </div>
         {boardError ? <Alert tone="danger">{boardError}</Alert> : null}
         {loading && !rows.length ? (
-          <LoadingState label="Loading procurement…" />
+          <LoadingState label="Loading product allocation…" />
         ) : rows.length === 0 ? (
           <EmptyState
             icon={<PackageSearch size={26} strokeWidth={1.5} />}
-            title={term ? "Nothing matches" : "No jobs in procurement"}
+            title={term ? "Nothing matches" : "No jobs in product allocation"}
             body={term ? "Try another search." : "Jobs arrive here when every approval is in; the materials list comes across from the accepted quote."}
           />
         ) : (

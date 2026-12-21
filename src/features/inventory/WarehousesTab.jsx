@@ -162,7 +162,7 @@ export default function WarehousesTab({ unitId, basics, onChanged }) {
                 ))}
               </select>
             </Field>
-            <Field label="Postcode" hint="procurement offers the warehouses nearest a job first">
+            <Field label="Postcode" hint="product allocation offers the warehouses nearest a job first">
               <input value={form.postcode} maxLength={4} inputMode="numeric" onChange={(e) => setForm({ ...form, postcode: e.target.value.replace(/\D/g, "") })} />
             </Field>
             <Field className="span-2">

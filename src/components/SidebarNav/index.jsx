@@ -3,6 +3,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import {
   Briefcase,
+  CalendarDays,
   CircleDollarSign,
   ClipboardCheck,
   FileText,
@@ -18,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Truck,
   Users,
   Wallet,
   X,
@@ -36,9 +38,11 @@ const ICONS = {
   proposals: Send,
   marketing: Megaphone,
   inventory: Boxes,
+  purchasing: Truck,
   approvals: FileText,
   procurement: ShoppingCart,
   construction: HardHat,
+  "crew-availability": CalendarDays,
   quotes: Receipt,
   costs: CircleDollarSign,
   billing: Wallet,
@@ -48,8 +52,8 @@ const ICONS = {
   admin: Settings,
 };
 
-const NAV_ORDER = ["home", "leads", "pipeline", "approvals", "procurement", "quotes", "admin"];
-const NAV_LABELS = { leads: "Lead Board", pipeline: "Jobs Board", admin: "Control Centre" };
+const NAV_ORDER = ["home", "leads", "pipeline", "approvals", "procurement", "inventory", "purchasing", "quotes", "admin"];
+const NAV_LABELS = { leads: "Lead Board", pipeline: "Jobs Board", procurement: "Product Allocation", admin: "Control Centre" };
 
 export default function SidebarNav({ open, onClose, onSearch }) {
   const { user } = useAuth();
@@ -61,7 +65,12 @@ export default function SidebarNav({ open, onClose, onSearch }) {
   // in this order, then any other page the person can open, as the registry
   // lists them.
   const items = useMemo(() => {
-    const built = buildNav({ pages, user, unit }).map((item) => (NAV_LABELS[item.code] ? { ...item, label: NAV_LABELS[item.code] } : item));
+    // The crew calendar is a page of its own that the page registry does not list yet:
+    // it sits under Construction for anyone who can open Construction.
+    const base = buildNav({ pages, user, unit });
+    const at = base.findIndex((item) => item.code === "construction");
+    if (at !== -1) base.splice(at + 1, 0, { code: "crew-availability", label: "Crew Availability", path: "/crew-availability" });
+    const built = base.map((item) => (NAV_LABELS[item.code] ? { ...item, label: NAV_LABELS[item.code] } : item));
     const rank = (item) => {
       const at = NAV_ORDER.indexOf(item.code);
       return at === -1 ? NAV_ORDER.length : at;

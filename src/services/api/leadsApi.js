@@ -8,6 +8,14 @@ export async function listOpportunities(params) {
   return unwrapList(await apiClient.get("/opportunities", { params }));
 }
 
+/**
+ * The Home page's figures, counted across every record.
+ * params: { businessUnitId, closedSince, idleDays } → { counts, mine, activity, attention }
+ */
+export async function getHomeSummary(params) {
+  return unwrap(await apiClient.get("/opportunities/summary", { params }));
+}
+
 export async function getOpportunity(id) {
   return unwrap(await apiClient.get(`/opportunities/${id}`));
 }
@@ -246,6 +254,21 @@ export async function createQuoteVersion(id, body) {
   return unwrap(await apiClient.post(`/opportunities/${id}/quote/versions`, body));
 }
 
+/**
+ * Saves a quote PDF already on the job (uploaded as an attachment) as the next
+ * version, to be sent as it is. body: { documentId, grandTotal (incl. GST),
+ * quoteNumber? } → the version. The draft quote is not touched.
+ */
+export async function createUploadedQuoteVersion(id, body) {
+  return unwrap(await apiClient.post(`/opportunities/${id}/quote/versions/upload`, body));
+}
+
+/** A document's file as a Blob (staff, signed in). */
+export async function fetchDocumentBlob(id, docId) {
+  const res = await apiClient.get(`/opportunities/${id}/documents/${docId}/file`, { responseType: "blob", timeout: 60000 });
+  return res.data;
+}
+
 /** Starts a new quote from the generated one: a draft again, pre-filled from it. */
 export async function startQuoteDraft(id) {
   return unwrap(await apiClient.post(`/opportunities/${id}/quote/draft`));
@@ -276,6 +299,28 @@ export async function suggestAiQuote(id, body) {
  */
 export async function readAiBill(id, body) {
   return unwrap(await apiClient.post(`/opportunities/${id}/quote/ai/bill`, body, { timeout: 120000 }));
+}
+
+/**
+ * An external quote, step one: the server reads a PDF already on the job
+ * (uploaded as an attachment, category "external_quote") into rows — no AI,
+ * the PDF's own text. body: { documentId } → { document, method, meta: {
+ * supplier, quoteNumber, quoteDate }, lines: [{ index, description, code,
+ * quantity, unit, unitPrice, discountPct, amount, check, suggestion }],
+ * totals: { subtotal, gst, total, rowsTotal }, pricesIncludeGst, warnings }.
+ * Nothing is saved.
+ */
+export async function readExternalQuote(id, body) {
+  return unwrap(await apiClient.post(`/opportunities/${id}/quote/external/read`, body, { timeout: 60000 }));
+}
+
+/**
+ * Step two, once the user has matched every row to a product and approved:
+ * body: { mode: "replace" | "add", documentId?, supplier?, quoteNumber?,
+ * items: [{ itemKey, brand, quantity, unitPrice, discountPct? }] } → the quote.
+ */
+export async function applyExternalQuote(id, body) {
+  return unwrap(await apiClient.post(`/opportunities/${id}/quote/external/apply`, body));
 }
 
 /** body: { mode: "replace" | "add", items, costs?, project?, projectType?, billDocumentId? } → the quote. */

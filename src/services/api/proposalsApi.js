@@ -93,6 +93,12 @@ export async function getPublicProposal(token) {
   return unwrap(await apiClient.get(`/public/proposals/${encodeURIComponent(token)}`));
 }
 
+/** The uploaded quote PDF behind the customer's link, as a Blob (no sign-in). */
+export async function fetchPublicProposalFile(token) {
+  const res = await apiClient.get(`/public/proposals/${encodeURIComponent(token)}/file`, { responseType: "blob", timeout: 60000 });
+  return res.data;
+}
+
 /** body: { decision: "accept" | "renegotiate" | "reject", name, note?, agree? } → the same shape, answered */
 export async function respondToProposal(token, body) {
   return unwrap(await apiClient.post(`/public/proposals/${encodeURIComponent(token)}/respond`, body));

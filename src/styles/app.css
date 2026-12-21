@@ -289,6 +289,17 @@
   }
   .table td select { border: 1px solid var(--line-strong); background-color: var(--surface); border-radius: 7px; padding: 9px 36px 9px 12px; font: inherit; color: var(--ink); width: 100%; }
   .search::-webkit-search-decoration, .search::-webkit-search-cancel-button { -webkit-appearance: none; }
+  /* A text field set straight in a table cell (serial numbers, extra items) has no .field around it, so it gets the same look here - Safari otherwise draws it with no border. */
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]) {
+    border: 1px solid var(--line-strong); background-color: var(--surface); border-radius: 7px; padding: 9px 12px; font-family: inherit; font-size: calc(13.5px * var(--text-scale));
+    color: var(--ink); outline: none; width: 100%; cursor: text; -webkit-appearance: none; appearance: none; box-sizing: border-box; line-height: 1.4;
+    min-height: calc(13.5px * var(--text-scale) * 1.4 + 20px); margin: 0; transition: border-color var(--fast), box-shadow var(--fast);
+  }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"])::placeholder { color: var(--hint); opacity: 0.8; }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(:disabled):hover { border-color: var(--hint); }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):disabled { opacity: 0.6; cursor: not-allowed; background-color: var(--surface-2); }
+  .table td input[type="date"] { display: block; -webkit-min-logical-width: 100%; }
   .field input[type="date"], .field input[type="time"], .field input[type="datetime-local"], .field input[type="month"] { display: block; -webkit-min-logical-width: 100%; }
   /* The unit switcher keeps its own look. */
   .unit-switch select { -webkit-appearance: menulist; appearance: menulist; min-height: 0; background-image: none; padding: 0; cursor: pointer; }
@@ -811,8 +822,13 @@
   }
 
   /* SearchSelect: a select you can type into. */
-  .search-select { position: relative; }
+  .search-select { position: relative; min-width: 0; }
+  /* Safari draws its own field chrome and zooms small inputs; Chrome is steadier but share one look. */
+  .search-select input { width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; font-family: inherit; }
+  .search-select input::-webkit-search-cancel-button { -webkit-appearance: none; }
+  .search-select-list { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   .search-select-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); max-height: 240px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-lift); }
+  .search-select-list.is-floating { position: fixed; right: auto; z-index: 100; }
   .search-select-list li { padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: calc(14px * var(--text-scale)); color: var(--ink); }
   .search-select-list li.is-active { background: var(--surface-2); }
   .search-select-list li.is-selected { font-weight: 700; color: var(--brand-2); }

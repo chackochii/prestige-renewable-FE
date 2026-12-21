@@ -66,8 +66,9 @@ export function estimationGateItems(opp) {
 }
 
 /** Items still missing before an opportunity can leave estimation without a priced quote. */
-/** Whether a saved version is a final Solar + BESS proposal (prestige-be energyProposalService). */
-export const isProposalVersion = (version) => version?.kind === "energy_proposal" || version?.snapshot?.kind === "energy_proposal";
+/** Whether a saved version is a file that goes in place of the manual quote: a final Solar + BESS proposal (prestige-be energyProposalService) or an uploaded quote PDF. */
+export const isProposalVersion = (version) =>
+  ["energy_proposal", "uploaded_quote"].some((kind) => version?.kind === kind || version?.snapshot?.kind === kind);
 
 /**
  * What the quote still needs before the job can go to proposal: a priced
@@ -88,12 +89,17 @@ export function quoteGateItems(quote, versions = []) {
  * What still stops a job leaving procurement (6) or construction (7), read off
  * its procurement record — mirrors prestige-be procurementBlocker and
  * constructionBlocker. Procurement ends once every stocked product line is
- * secured (issued or reserved in full); construction needs the Green Deal job.
+ * secured (issued or reserved in full); construction needs the Green Deal job
+ * and every construction task done. `openTasks` is the construction screen's own
+ * live list of those left, which is newer than the one read with the record.
  */
-function procurementGateItems(stage, job) {
-  if (!job) return ["Open the procurement record (still loading)"];
+function procurementGateItems(stage, job, openTasks) {
+  if (!job) return ["Open the product allocation record (still loading)"];
   if (stage === 6) return job.summary?.ready ? [] : ["Secure every product line: reserve stock from a warehouse, or request it from Inventory and wait for it to arrive"];
-  return job.greenDeal?.created ? [] : ["Job created in Green Deal (record its id)"];
+  const items = job.greenDeal?.created ? [] : ["Job created in Green Deal (record its id)"];
+  const open = openTasks ?? job.openConstructionTasks ?? [];
+  if (open.length) items.push(`Construction tasks to finish: ${open.slice(0, 4).join(", ")}${open.length > 4 ? ` and ${open.length - 4} more` : ""}`);
+  return items;
 }
 
 /** Stage 5's way out: every approval that applies is complete - read from the approvals record, not just the list ticked. */
@@ -103,7 +109,7 @@ function approvalGateItems(opp, approvalJob) {
   return exitBlockers(approvalJob);
 }
 
-export function advanceState(opp, { quote, versions = [], user, procurementJob, approvalJob } = {}) {
+export function advanceState(opp, { quote, versions = [], user, procurementJob, approvalJob, openConstructionTasks } = {}) {
   if (!opp) return { canAdvance: false, missing: ["No record"] };
   if (opp.lifecycle && CLOSED_LIFECYCLES.includes(opp.lifecycle))
     return { canAdvance: false, missing: [`Record is ${opp.lifecycle.toLowerCase()}`] };
@@ -120,7 +126,7 @@ export function advanceState(opp, { quote, versions = [], user, procurementJob, 
           : stage === 5
             ? approvalGateItems(opp, approvalJob)
             : stage === 6 || stage === 7
-              ? procurementGateItems(stage, procurementJob)
+              ? procurementGateItems(stage, procurementJob, openConstructionTasks)
               : [];
   // Listed last: the checklist tells them what the record still needs, this
   // tells them it is not theirs to move even once it is complete.
