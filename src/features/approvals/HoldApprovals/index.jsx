@@ -61,7 +61,7 @@ export default function HoldApprovals({ job, onHold, onResume, canHold = false }
             </>
           }
         >
-          <p style={{ marginTop: 0 }}>The job stays at Approvals and can&apos;t be sent to Procurement until it is resumed.</p>
+          <p style={{ marginTop: 0 }}>The job stays at Approvals and can&apos;t be sent to Product Allocation until it is resumed.</p>
           <label htmlFor="hold-reason" className="row-title" style={{ display: "block", marginBottom: 6 }}>
             Reason <span aria-hidden="true">*</span>
           </label>

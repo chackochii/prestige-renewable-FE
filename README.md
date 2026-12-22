@@ -67,4 +67,6 @@ src/
 
 ## Modules awaiting an API
 
-Estimation, proposals/quotes, approvals, procurement, site-works sub-stages, billing, warranty, marketing campaigns and notifications have screens in place (so access can be configured now) but prestige-be does not expose endpoints for their records yet. Those pages show an honest empty state until the services exist.
+Estimation, proposals/quotes, approvals, procurement, site-works sub-stages, billing, warranty and notifications have screens in place (so access can be configured now) but prestige-be does not expose endpoints for their records yet. Those pages show an honest empty state until the services exist.
+
+The **Marketing** page (`src/pages/admin/MarketingPage.jsx`, `src/features/marketing/`) is live against `/api/marketing` and `/api/google-ads`: campaign briefs and their approval, performance from the pipeline, and the Google Ads sign-in and sync. Signing in to Google leaves the app and comes back to `/marketing?googleAdsCode=…`, which the page finishes once and removes from the address bar. The lead form's *Campaign* picker lists the unit's approved campaigns (`useCampaignOptions`).

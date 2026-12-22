@@ -25,7 +25,7 @@ export const WAITING_TEAMS = [
   { key: "sales", label: "Sales" },
   { key: "operations", label: "Operations" },
   { key: "approvals", label: "Approvals" },
-  { key: "procurement", label: "Procurement" },
+  { key: "procurement", label: "Product Allocation" },
 ];
 
 const PRIORITIES = {
@@ -162,7 +162,7 @@ function itemsForOpportunity(opp, { userName, timeZone }) {
       ...base,
       id: `procurement-${opp.id}`,
       team: "procurement",
-      title: "With procurement",
+      title: "With product allocation",
       detail: "Purchase orders and delivery dates being confirmed",
       owner: opp.deliveryOwnerId ? userName?.(opp.deliveryOwnerId) : null,
       facts: [

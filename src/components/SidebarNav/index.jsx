@@ -3,6 +3,7 @@
 import { NavLink, useLocation } from "react-router-dom";
 import {
   Briefcase,
+  CalendarDays,
   CircleDollarSign,
   ClipboardCheck,
   FileText,
@@ -11,12 +12,14 @@ import {
   House,
   LayoutGrid,
   Megaphone,
+  Boxes,
   Receipt,
   Search,
   Send,
   Settings,
   ShieldCheck,
   ShoppingCart,
+  Truck,
   Users,
   Wallet,
   X,
@@ -34,9 +37,12 @@ const ICONS = {
   pipeline: Briefcase,
   proposals: Send,
   marketing: Megaphone,
+  inventory: Boxes,
+  purchasing: Truck,
   approvals: FileText,
   procurement: ShoppingCart,
   construction: HardHat,
+  "crew-availability": CalendarDays,
   quotes: Receipt,
   costs: CircleDollarSign,
   billing: Wallet,
@@ -46,25 +52,50 @@ const ICONS = {
   admin: Settings,
 };
 
-const NAV_ORDER = ["home", "leads", "pipeline", "approvals", "procurement", "quotes", "admin"];
-const NAV_LABELS = { leads: "Lead Board", pipeline: "Jobs Board", admin: "Control Centre" };
+// The sidebar is exactly these pages, in this order (and only the ones this person may open in this
+// business unit). Other registry pages (Costs, Warranty, Referrers, Dashboards) keep their routes but
+// are not in the sidebar - add a page's code here to show it.
+const NAV_ORDER = [
+  "home",
+  "leads",
+  "pipeline",
+  "quotes",
+  "proposals",
+  "billing",
+  "approvals",
+  "procurement",
+  "inventory",
+  "purchasing",
+  "construction",
+  "marketing",
+  "crew-availability",
+  "admin",
+];
+const NAV_LABELS = {
+  leads: "Lead Board",
+  pipeline: "Jobs Board",
+  procurement: "Product Allocation",
+  purchasing: "Procurement",
+  billing: "Invoicing",
+  "crew-availability": "Crew Availability",
+  admin: "Control Centre",
+};
 
 export default function SidebarNav({ open, onClose, onSearch }) {
   const { user } = useAuth();
   const { unit } = useBusinessUnit();
   const pages = useAppSelector((s) => s.pages.items);
-  // Business units, DNSP networks and the catalog are Control Centre tabs.
+  // Business units and DNSP networks are Control Centre tabs.
   const inSuperadmin = useLocation().pathname.startsWith("/superadmin");
-  // The order and names the business asked for (UAT, Oct 2026): these first,
-  // in this order, then any other page the person can open, as the registry
-  // lists them.
+  // The pages and names the business asked for, in the order they asked for.
   const items = useMemo(() => {
-    const built = buildNav({ pages, user, unit }).map((item) => (NAV_LABELS[item.code] ? { ...item, label: NAV_LABELS[item.code] } : item));
-    const rank = (item) => {
-      const at = NAV_ORDER.indexOf(item.code);
-      return at === -1 ? NAV_ORDER.length : at;
-    };
-    return built.map((item, index) => ({ item, index })).sort((a, b) => rank(a.item) - rank(b.item) || a.index - b.index).map(({ item }) => item);
+    // The crew calendar is a page of its own that the page registry does not list yet:
+    // it shows for anyone who can open Construction.
+    const base = buildNav({ pages, user, unit });
+    const at = base.findIndex((item) => item.code === "construction");
+    if (at !== -1) base.splice(at + 1, 0, { code: "crew-availability", label: "Crew Availability", path: "/crew-availability" });
+    const built = base.map((item) => (NAV_LABELS[item.code] ? { ...item, label: NAV_LABELS[item.code] } : item));
+    return built.filter((item) => NAV_ORDER.includes(item.code)).sort((a, b) => NAV_ORDER.indexOf(a.code) - NAV_ORDER.indexOf(b.code));
   }, [pages, user, unit]);
 
   return (

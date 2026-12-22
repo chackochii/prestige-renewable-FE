@@ -1,15 +1,12 @@
-// Procurement & delivery (stage 6): the jobs in this stage and each job's
-// way through the BOQ → quotes → variation →
-// approvals → orders and deliveries → Green Deal flow from the Sydpro process
-// chart, with the Operations Coordinator's checklists for each step (CL-11
-// to CL-14, then CL-10 job creation). Jobs come from prestige-be
-// (procurementSlice), 12 to a page with numbered pages below, the job that
-// reached procurement most recently first. Each job comes whole, so picking one
-// asks the API for nothing; the stat cards count the whole board.
+// Procurement & delivery (stage 6): the jobs in this stage and how much of each
+// job's materials is secured — reserved from a warehouse, requested from
+// Inventory, or still to do. Jobs come from prestige-be (procurementSlice), 12
+// to a page, the job that reached procurement most recently first. Picking one
+// opens it on its own page, where the materials are worked.
 
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { BellRing, Leaf, PackageSearch, Search, Send } from "lucide-react";
+import { Leaf, PackageSearch, Search, ShoppingCart, Truck } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import Card from "@/components/Card";
@@ -23,10 +20,18 @@ import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { usePageParam } from "@/hooks/usePageParam";
 import { useUrlSearch } from "@/hooks/useUrlParam";
 import { PAGE_SIZE } from "@/helpers/pagination";
-import { procurementStatus } from "@/helpers/procurement";
 import { formatDate, slaStatus } from "@/helpers/dateTimeHelpers";
 import { fetchProcurementBoard } from "@/slices/procurementSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
+
+/** Where a job's materials stand, for the board's badge. */
+const progressOf = (job) => {
+  const s = job.summary;
+  if (!s.lines) return { label: "No product lines", tone: "neutral" };
+  if (s.ready) return { label: "Materials secured", tone: "success" };
+  if (s.toSecure === 0) return { label: `${s.covered}/${s.lines} secured · rest requested`, tone: "info" };
+  return { label: `${s.covered}/${s.lines} secured · ${s.toSecure} to secure`, tone: s.covered ? "warning" : "danger" };
+};
 
 export default function ProcurementPage() {
   const dispatch = useAppDispatch();
@@ -45,7 +50,7 @@ export default function ProcurementPage() {
   }, [dispatch, boardKey]);
 
   // Counted by the API across the whole board, not just the page on screen.
-  const counts = boardCounts ?? { inStage: 0, awaitingApproval: 0, purchaseOrders: 0, greenDeal: 0 };
+  const counts = boardCounts ?? { inStage: 0, needStock: 0, openRequests: 0, greenDeal: 0 };
 
   // A job opens on its own page, at the procurement stage — the whole record,
   // with procurement worked there rather than under this list.
@@ -55,20 +60,20 @@ export default function ProcurementPage() {
     <>
       <PageHeader
         title={PROCUREMENT_STAGE.label}
-        description="Check the bill of quantities against the site, confirm the supplier quote, clear any price variation with the right approvers, release the purchase orders and receive the materials, then create the Green Deal job for construction - each step through its checklist."
+        description="Secure each job's materials: reserve stock from the warehouse nearest the site (or split across several), and request what is missing from Inventory, which orders it."
       />
 
       <div className="stats">
-        <StatCard label="Jobs in procurement" value={counts.inStage} icon={<PackageSearch size={14} />} hint="At the stage now" />
-        <StatCard label="Awaiting approval" value={counts.awaitingApproval} icon={<BellRing size={14} />} hint="Price variation needs sign-off" />
-        <StatCard label="Purchase orders sent" value={counts.purchaseOrders} icon={<Send size={14} />} hint="Across every job on the board" />
+        <StatCard label="Jobs in product allocation" value={counts.inStage} icon={<PackageSearch size={14} />} hint="At the stage now" />
+        <StatCard label="Materials to secure" value={counts.needStock} icon={<ShoppingCart size={14} />} hint="Jobs not fully covered yet" />
+        <StatCard label="Open stock requests" value={counts.openRequests} icon={<Truck size={14} />} hint="Waiting on Inventory" />
         <StatCard label="Green Deal jobs" value={counts.greenDeal} icon={<Leaf size={14} />} hint={`Ready for ${PROCUREMENT_STAGE.next.label.toLowerCase()}`} />
       </div>
 
       <Card
-        title="Jobs in procurement"
+        title="Jobs in product allocation"
         icon={<PackageSearch size={16} />}
-        sub="Pick a job to see where it is in the flow."
+        sub="Pick a job to reserve its materials."
       >
         <div className="table-toolbar">
           <div className="search-wrap" style={{ position: "relative", width: "calc(300px * var(--text-scale))", maxWidth: "100%" }}>
@@ -78,12 +83,12 @@ export default function ProcurementPage() {
         </div>
         {boardError ? <Alert tone="danger">{boardError}</Alert> : null}
         {loading && !rows.length ? (
-          <LoadingState label="Loading procurement…" />
+          <LoadingState label="Loading product allocation…" />
         ) : rows.length === 0 ? (
           <EmptyState
             icon={<PackageSearch size={26} strokeWidth={1.5} />}
-            title={term ? "Nothing matches" : "No jobs in procurement"}
-            body={term ? "Try another search." : "Jobs arrive here when every approval is in; the BOQ comes across from the accepted quote."}
+            title={term ? "Nothing matches" : "No jobs in product allocation"}
+            body={term ? "Try another search." : "Jobs arrive here when every approval is in; the materials list comes across from the accepted quote."}
           />
         ) : (
           <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
@@ -93,12 +98,12 @@ export default function ProcurementPage() {
                   <th>Job</th>
                   <th>Entered</th>
                   <th>SLA</th>
-                  <th>Where it is</th>
+                  <th>Materials</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((job) => {
-                  const status = procurementStatus(job);
+                  const status = progressOf(job);
                   const atThisStage = Number(job.stage) === PROCUREMENT_STAGE.id;
                   const sla = atThisStage ? slaStatus(job.slaDueAt) : null;
                   return (

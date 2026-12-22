@@ -1,18 +1,50 @@
 // A select you can type into: the field shows the chosen option, typing
 // filters the list beneath it, and a click, or ↑ ↓ then Enter, picks one.
+// The list is drawn on the page body, positioned from the field, so a scrolling
+// parent (a table wrapper, a modal) cannot clip it; it opens upward when there is
+// no room beneath.
 // `options` are [{ value, label }]; `onChange(value)` gets the chosen value.
 
-import { useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
-export default function SearchSelect({ id, value, options = [], onChange, placeholder = "Type to search…", disabled = false, emptyText = "No matches" }) {
+export default function SearchSelect({ id, value, options = [], onChange, placeholder = "Type to search…", disabled = false, emptyText = "No matches", autoFocus = false, onSearch = null }) {
   const listId = useId();
   const selected = options.find((option) => option.value === value) ?? null;
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [box, setBox] = useState(null); // where the floating list goes
+  const inputRef = useRef(null);
 
   const term = query.trim().toLowerCase();
-  const matches = term ? options.filter((option) => option.label.toLowerCase().includes(term)) : options;
+  // With onSearch the parent filters on the server, so every option shown already matches.
+  const matches = term && !onSearch ? options.filter((option) => option.label.toLowerCase().includes(term)) : options;
+
+  const place = () => {
+    const el = inputRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const below = window.innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const up = below < 180 && above > below;
+    const maxHeight = Math.max(120, Math.min(240, up ? above : below));
+    setBox({ left: r.left, width: r.width, maxHeight, ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+  };
+
+  useLayoutEffect(() => {
+    if (open) place();
+  }, [open, matches.length]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true); // the modal or table scrolling
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
+  }, [open]);
 
   const choose = (option) => {
     onChange(option.value);
@@ -42,12 +74,14 @@ export default function SearchSelect({ id, value, options = [], onChange, placeh
     <div className="search-select">
       <input
         id={id}
+        ref={inputRef}
         type="text"
         role="combobox"
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
         autoComplete="off"
+        autoFocus={autoFocus}
         disabled={disabled}
         placeholder={selected ? selected.label : placeholder}
         value={open ? query : (selected?.label ?? "")}
@@ -57,6 +91,7 @@ export default function SearchSelect({ id, value, options = [], onChange, placeh
         }}
         onChange={(e) => {
           setQuery(e.target.value);
+          onSearch?.(e.target.value.trim());
           setActive(0);
           setOpen(true);
         }}
@@ -66,8 +101,9 @@ export default function SearchSelect({ id, value, options = [], onChange, placeh
         }}
         onKeyDown={onKeyDown}
       />
-      {open && !disabled ? (
-        <ul className="search-select-list" id={listId} role="listbox">
+      {open && !disabled && box
+        ? createPortal(
+        <ul className="search-select-list is-floating" id={listId} role="listbox" style={box}>
           {matches.length ? (
             matches.map((option, index) => (
               <li
@@ -88,8 +124,10 @@ export default function SearchSelect({ id, value, options = [], onChange, placeh
           ) : (
             <li className="search-select-empty">{emptyText}</li>
           )}
-        </ul>
-      ) : null}
+        </ul>,
+        document.body,
+      )
+        : null}
     </div>
   );
 }

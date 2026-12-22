@@ -5,7 +5,7 @@ import { reviewNeeded, reviewReasons } from "@/helpers/approvals";
 import { approvalConditions } from "@/helpers/approvalChecklist";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowRight, Clock, FileStack, FileText, FolderOpen, Send } from "lucide-react";
+import { ArrowRight, Clock, FileStack, FileText, FolderOpen, MessageSquareShare, Send } from "lucide-react";
 import Badge from "@/components/Badge";
 import Alert from "@/components/Alert";
 import Tabs from "@/components/Tabs";
@@ -21,7 +21,9 @@ import LeadPackPanel from "@/features/leads/LeadPackPanel";
 import EstimationPanel from "@/features/pipeline/EstimationPanel";
 import StagePanel from "@/features/pipeline/StagePanel";
 import ProcurementStagePanel from "@/features/procurement/ProcurementStagePanel";
-import ConstructionMaterialsPanel from "@/features/procurement/ConstructionMaterialsPanel";
+import StageRequestsPanel from "@/features/collaboration/StageRequestsPanel";
+import ConstructionStagePanel from "@/features/construction/ConstructionStagePanel";
+import CloseoutStagePanel from "@/features/closeout/CloseoutStagePanel";
 import { useProcurementJob } from "@/hooks/useProcurementJob";
 import ApprovalsStagePanel from "@/features/approvals/ApprovalsStagePanel";
 import { APPROVALS_STAGE } from "@/constants/approvals";
@@ -42,6 +44,7 @@ import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { useNotifications } from "@/hooks/useNotifications";
 
 const CONSTRUCTION_STAGE_ID = 7;
+const CLOSE_STAGE_ID = 9;
 
 export default function OpportunityPage() {
   const { id } = useParams();
@@ -61,10 +64,13 @@ export default function OpportunityPage() {
   const pageRef = useRef(null);
   useMinDate(pageRef, opp ? dateIsoInZone(opp.createdAt, unit?.timezone) : "");
   const procurementRecord = useProcurementJob(opp?.id, { enabled: [6, 7].includes(Number(opp?.stage)) });
+  // The construction tasks still open, as the construction screen reports them while it is used.
+  const [siteTasks, setSiteTasks] = useState(null);
   // Approvals are read from the approvals stage on: the stage-5 gate is their states, and later a failed one needs a review.
   const approvalRecord = useApprovalJob(Number(opp?.stage) >= 5 ? opp?.id : null);
   const [tab, setTab] = useState("work");
   const [viewStage, setViewStage] = useState(stageParam);
+  const [constructionTab, setConstructionTab] = useState(null); // the tab the Close checklist asked for
   const [advanceError, setAdvanceError] = useState("");
   const [advancing, setAdvancing] = useState(false);
   // Bumped by the header's "Send to Proposal" to open estimation's hand-over step.
@@ -119,14 +125,20 @@ export default function OpportunityPage() {
   const canEdit = hasPermission(PERMISSIONS.LEADS_UPDATE);
   const canSeeDocuments = [PERMISSIONS.LEADS_READ, PERMISSIONS.ESTIMATION_READ, PERMISSIONS.PROCUREMENT_READ].some((code) => hasPermission(code));
   const canEditEstimation = hasPermission(PERMISSIONS.ESTIMATION_UPDATE);
+  const inProcurement = Number(opp?.stage) === PROCUREMENT_STAGE.id;
+  const canSeeRequests = hasPermission(PERMISSIONS.PROCUREMENT_READ);
   const canSeeProposals = [PERMISSIONS.LEADS_READ, PERMISSIONS.ESTIMATION_READ].some((code) => hasPermission(code));
   const canDelete = isSuperAdmin && Number(opp.stage) === 1;
   const current = Number(opp.stage);
   // A stage asked for that the job has not reached yet shows the current one.
   const viewing = viewStage && viewStage <= current ? viewStage : current;
+  // Product Allocation's own panel carries the Proceed button (it knows when every line is secured), so the header and foot ones step aside there.
+  // Construction has its own horizontal tabs; Documents and Proposal PDF are left off it.
+  const onConstruction = current === CONSTRUCTION_STAGE_ID && viewing === CONSTRUCTION_STAGE_ID;
+  const panelHasProceed = current === PROCUREMENT_STAGE.id && viewing === PROCUREMENT_STAGE.id;
   const stage = stageById(current);
   const next = nextStageFor(current, unit);
-  const gate = advanceState(opp, { quote, versions, user, procurementJob: procurementRecord.job, approvalJob: approvalRecord.job });
+  const gate = advanceState(opp, { quote, versions, user, procurementJob: procurementRecord.job, approvalJob: approvalRecord.job, openConstructionTasks: siteTasks?.id === opp.id ? siteTasks.open : undefined });
   const stageHidden = stageHiddenReason(user, viewing);
   const sla = slaStatus(opp.slaDueAt);
   const life = lifecycleMeta(opp.lifecycle);
@@ -194,7 +206,7 @@ export default function OpportunityPage() {
             </button>
           ) : null}
           {/* Approvals has its own way out (Send to Procurement, with its checks and confirmation). */}
-          {canAdvanceFrom(user, current) && next !== null && opp.lifecycle === "Active" && current !== 5 ? (
+          {canAdvanceFrom(user, current) && next !== null && opp.lifecycle === "Active" && current !== 5 && !panelHasProceed ? (
             current === 2 ? (
               <button type="button" className="btn btn-primary" onClick={openHandover}>
                 <Send size={16} /> Send to {stageById(next).short} <ArrowRight size={16} />
@@ -222,6 +234,7 @@ export default function OpportunityPage() {
         onSelect={(s) => {
           setTab("work");
           setViewStage(s);
+          setConstructionTab(null);
         }}
       />
 
@@ -243,7 +256,7 @@ export default function OpportunityPage() {
       {!gate.canAdvance && viewing !== 1 && opp.lifecycle === "Active" && next !== null && !advanceError ? (
         <Alert tone="info">
           {current === 5
-            ? `When all required approvals are approved, the job is ready to send to Procurement. Still open: ${gate.missing.join(" · ")}`
+            ? `When all required approvals are approved, the job is ready to send to Product Allocation. Still open: ${gate.missing.join(" · ")}`
             : current === 2 || current === 3
               ? gate.missing.join(" ")
               : `To leave ${stage.label}: ${gate.missing.join(" · ")}`}
@@ -287,9 +300,16 @@ export default function OpportunityPage() {
         items={[
           { key: "work", label: "Stage Tasks", icon: <FileStack size={14} /> },
           // Every file on the job, whatever stage it came in at - for anyone who may read them (GET /attachments).
-          ...(canSeeDocuments ? [{ key: "documents", label: "Documents", icon: <FolderOpen size={14} /> }] : []),
+          ...(canSeeDocuments && !onConstruction ? [{ key: "documents", label: "Documents", icon: <FolderOpen size={14} /> }] : []),
           // The commercial Solar + BESS proposal PDF, at any stage (energy proposals, drafted to the admin's AI skill).
-          ...(canSeeProposals ? [{ key: "energyProposal", label: "Proposal PDF", icon: <FileText size={14} /> }] : []),
+          // In procurement this tab is the stage's Request / Response (request information, assign an activity), not the proposal.
+          ...(inProcurement
+            ? canSeeRequests
+              ? [{ key: "requestResponse", label: "Request / Response", icon: <MessageSquareShare size={14} /> }]
+              : []
+            : canSeeProposals && !onConstruction
+              ? [{ key: "energyProposal", label: "Proposal PDF", icon: <FileText size={14} /> }]
+              : []),
           { key: "history", label: "History", icon: <Clock size={14} /> },
         ]}
       />
@@ -327,25 +347,44 @@ export default function OpportunityPage() {
               key={opp.id}
               opp={opp}
               unit={unit}
-              canEdit={canEdit}
               onMoved={() => {
                 dispatch(fetchOpportunity(opp.id));
                 setViewStage(null);
               }}
             />
+          ) : viewing === CONSTRUCTION_STAGE_ID ? (
+            <ConstructionStagePanel
+              initialTab={constructionTab}
+              key={opp.id}
+              opp={opp}
+              unit={unit}
+              onOpenTasks={(open) => setSiteTasks({ id: opp.id, open })}
+              onMoved={() => {
+                dispatch(fetchOpportunity(opp.id));
+                setViewStage(null);
+              }}
+            />
+          ) : viewing === CLOSE_STAGE_ID ? (
+            <CloseoutStagePanel
+              key={opp.id}
+              opp={opp}
+              unit={unit}
+              canEdit={canEdit}
+              onOpenConstruction={(key) => {
+                setConstructionTab(key);
+                setViewStage(CONSTRUCTION_STAGE_ID);
+              }}
+              onFinished={() => dispatch(fetchOpportunity(opp.id))}
+            />
           ) : (
-            <>
-              {/* Construction receives the materials and creates the Green Deal job — moved here from procurement. */}
-              {viewing === CONSTRUCTION_STAGE_ID ? <ConstructionMaterialsPanel opp={opp} /> : null}
-              <StagePanel stageId={viewing} opp={opp} unit={unit} canEdit={canEdit} />
-            </>
+            <StagePanel stageId={viewing} opp={opp} unit={unit} canEdit={canEdit} />
           )}
 
           {/* From proposal on, the stage panels save as they go — there is no
               Save button to rename — so the step that ends the stage sits under
               the work: Proceed to the next stage, once the stage can be left.
               The lead pack and estimation's hand-over carry their own. */}
-          {!stageHidden && viewing === current && current > 2 && current !== 5 && next !== null && opp.lifecycle === "Active" && canAdvanceFrom(user, current) && gate.canAdvance ? (
+          {!stageHidden && viewing === current && current > 2 && current !== 5 && !panelHasProceed && next !== null && opp.lifecycle === "Active" && canAdvanceFrom(user, current) && gate.canAdvance ? (
             <div style={{ marginTop: 16, display: "flex", justifyContent: "flex-end" }}>
               <button type="button" className="btn btn-primary" onClick={advance} disabled={advancing}>
                 {advancing ? "Moving…" : `Proceed to ${stageById(next).label}`} <ArrowRight size={16} />
@@ -355,7 +394,9 @@ export default function OpportunityPage() {
         </div>
       ) : tab === "documents" && canSeeDocuments ? (
         <JobDocuments opp={opp} timeZone={timeZone} />
-      ) : tab === "energyProposal" && canSeeProposals ? (
+      ) : tab === "requestResponse" && inProcurement && canSeeRequests ? (
+        <StageRequestsPanel opp={opp} stage={PROCUREMENT_STAGE.id} unit={unit} canEdit={canEdit} />
+      ) : tab === "energyProposal" && canSeeProposals && !inProcurement ? (
         <EnergyProposalsPanel opp={opp} canEdit={canEdit || canEditEstimation} />
       ) : (
         <HistoryTab opp={opp} timeZone={timeZone} canEdit={canEdit} />

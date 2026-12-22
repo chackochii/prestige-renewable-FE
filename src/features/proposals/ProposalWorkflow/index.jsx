@@ -19,13 +19,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Download, Mail, PhoneCall, RefreshCw, Send, Undo2 } from "lucide-react";
+import { Download, FileUp, Mail, PhoneCall, RefreshCw, Send, Undo2 } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import Card from "@/components/Card";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import LoadingState from "@/components/LoadingState";
 import SectionHead from "@/components/SectionHead";
+import ExternalQuoteModal from "@/features/pipeline/ExternalQuoteModal";
 import ProposalHistory from "@/features/proposals/ProposalHistory";
 import RecordOutcomeModal from "@/features/proposals/RecordOutcomeModal";
 import RequoteRequestModal from "@/features/proposals/RequoteRequestModal";
@@ -33,6 +34,7 @@ import RequoteSummary from "@/features/proposals/RequoteSummary";
 import SendProposalForm from "@/features/proposals/SendProposalForm";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
+import { useNotifications } from "@/hooks/useNotifications";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { downloadInvoice, invoiceFileName } from "@/helpers/invoice";
 import {
@@ -133,6 +135,7 @@ function EmailNotice({ prepared, onDownload, onDismiss }) {
 export default function ProposalWorkflow({ opportunity, canEdit = false, onChanged, embedded = false }) {
   const { unit } = useBusinessUnit();
   const { user } = useAuth();
+  const { notify } = useNotifications();
   const [proposals, setProposals] = useState(null);
   const [versions, setVersions] = useState([]);
   const [requotes, setRequotes] = useState([]);
@@ -142,6 +145,7 @@ export default function ProposalWorkflow({ opportunity, canEdit = false, onChang
   const [recording, setRecording] = useState(false);
   const [requoting, setRequoting] = useState(false);
   const [resending, setResending] = useState(false);
+  const [uploading, setUploading] = useState(false); // the upload-a-quote dialog
 
   const id = opportunity?.id;
 
@@ -198,6 +202,19 @@ export default function ProposalWorkflow({ opportunity, canEdit = false, onChang
     const version = versionOf(proposal);
     if (version?.snapshot) downloadInvoice({ unit, version }).catch(() => setError("The PDF could not be built."));
   };
+
+  // A quote PDF that came from outside (or one whose items could not be read) is saved as a quote
+  // version and sent as it is: it lands first in the list below and is chosen for the proposal.
+  const uploadQuoteButton = (
+    <button
+      type="button"
+      className="btn btn-ghost btn-sm"
+      onClick={() => setUploading(true)}
+      title="Upload a quote PDF - it is saved as a quote version and emailed to the customer exactly as it is"
+    >
+      <FileUp size={14} /> Upload external quote
+    </button>
+  );
 
   // The server has made the link: write the email, open it in the device's
   // email app (or point the waiting tab at Gmail), and download the PDF for
@@ -315,9 +332,12 @@ export default function ProposalWorkflow({ opportunity, canEdit = false, onChang
               ) : null}
               {canRequote && latest.status !== "negotiation" ? requoteButton(false) : null}
               {!formOpen ? (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setComposing(true)}>
-                  <Send size={14} /> Send a revised proposal
-                </button>
+                <>
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setComposing(true)}>
+                    <Send size={14} /> Send a revised proposal
+                  </button>
+                  {uploadQuoteButton}
+                </>
               ) : null}
             </div>
           ) : null}
@@ -325,6 +345,10 @@ export default function ProposalWorkflow({ opportunity, canEdit = false, onChang
           {formOpen ? (
             <>
               <SectionHead icon={<Send size={13} />} title={latest && latest.status !== "withdrawn" ? "Send a revised proposal" : "Send the proposal"} />
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+                {uploadQuoteButton}
+                <span className="row-meta">Already have the quote as a PDF? Upload it and send it as it is.</span>
+              </div>
               {versions.length ? (
                 <SendProposalForm
                   key={`${opportunity.id}-${versions[0]?.id}`}
@@ -392,6 +416,21 @@ export default function ProposalWorkflow({ opportunity, canEdit = false, onChang
               setRecording(false);
               await load();
               onChanged?.(result);
+            }}
+          />
+        ) : null}
+        {uploading ? (
+          <ExternalQuoteModal
+            opp={opportunity}
+            allowRows={false}
+            defaultQuoteNumber={versions[0]?.quoteNumber ?? ""}
+            onClose={() => setUploading(false)}
+            onSavedFile={async (version) => {
+              setUploading(false);
+              setComposing(true); // the form opens with the new quote already chosen
+              await load();
+              notify(`Quote PDF saved as version ${version?.version ?? ""}`.trim() + " - it is chosen below, ready to send.");
+              onChanged?.();
             }}
           />
         ) : null}

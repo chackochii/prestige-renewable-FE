@@ -46,7 +46,7 @@ export const APPROVAL_DEPARTMENT_FOR_ROLE = { SMM: "sales", BO: "admin" };
 export const DEPARTMENTS = [
   { key: "sales", label: "Sales" },
   { key: "operations", label: "Operations" },
-  { key: "procurement", label: "Procurement" },
+  { key: "procurement", label: "Product Allocation" },
   { key: "finance", label: "Finance" },
   { key: "admin", label: "Administration" },
 ];

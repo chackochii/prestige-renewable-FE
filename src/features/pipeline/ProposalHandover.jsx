@@ -8,10 +8,11 @@
 // on; the salesperson is notified that the quote is ready to send to the
 // customer (prestige-be estimationHandover.js).
 //
-// What goes can be the manual quote or a final Solar + BESS proposal (the
+// What goes can be the manual quote, a final Solar + BESS proposal (the
 // AI-drafted commercial proposal — saved as a quote version when it was
-// marked final). When the job has one, the estimator picks which: the newest
-// of the two is preselected. Sales then sends that version, in its own
+// marked final) or a quote PDF the estimator uploads here (saved as a version
+// and sent as the file it is). When the job has more than one, the estimator
+// picks which: the newest is preselected. Sales then sends that version, in its own
 // template, from the proposal stage.
 //
 // On a re-quote (`requote` — the open round sales sent back from proposal)
@@ -20,18 +21,20 @@
 // because sales explains it to the customer.
 
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, CircleAlert, Send } from "lucide-react";
+import { ArrowRight, Check, CircleAlert, FileUp, Send } from "lucide-react";
 import Alert from "@/components/Alert";
 import Field from "@/components/Field";
 import SectionHead from "@/components/SectionHead";
 import { nextStageFor, stageById } from "@/constants/stages";
 import { useAuth } from "@/hooks/useAuth";
 import { useNotifications } from "@/hooks/useNotifications";
-import { invoiceSnapshot, invoiceTotals, isEnergyProposalVersion, matchesSnapshot, versionOf } from "@/helpers/invoice";
+import { invoiceSnapshot, invoiceTotals, isEnergyProposalVersion, isUploadedQuoteVersion, matchesSnapshot, versionOf } from "@/helpers/invoice";
+import { PERMISSIONS } from "@/constants/permissions";
 import { advanceDeniedReason } from "@/helpers/stageAccess";
 import { estimationGateItems, quoteGateItems } from "@/helpers/stageTransition";
 import { fetchQuoteVersions, handOverToProposal, saveQuoteVersion } from "@/slices/leadsSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
+import ExternalQuoteModal from "./ExternalQuoteModal";
 import { formatCurrency } from "@/utils/formatCurrency";
 
 const ESTIMATION_STAGE = 2;
@@ -64,13 +67,14 @@ function CheckRow({ done, title, detail, warn = false }) {
  */
 export default function ProposalHandover({ opp, unit, requote = null, onSent, inspectionMissing = [] }) {
   const dispatch = useAppDispatch();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { notify } = useNotifications();
   const quote = useAppSelector((s) => s.leads.quote);
   const versions = useAppSelector((s) => s.leads.versions);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [uploading, setUploading] = useState(false); // the upload-a-quote dialog
   const [picked, setPicked] = useState(null); // "quote" | a proposal version's id — null until the estimator chooses
 
   // Every version on the job — a job quoted only with a Solar + BESS proposal has versions before the quote builder loads.
@@ -94,9 +98,11 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
 
   const estimationMissing = estimationGateItems(opp);
   const denied = advanceDeniedReason(user, ESTIMATION_STAGE);
-  // Final Solar + BESS proposals, newest first, and the newest version made in the quote builder.
-  const proposalVersions = versions.filter(isEnergyProposalVersion).sort((a, b) => (versionOf(b) ?? 0) - (versionOf(a) ?? 0));
-  const newestManual = versions.filter((v) => !isEnergyProposalVersion(v)).reduce((max, v) => Math.max(max, versionOf(v) ?? 0), 0);
+  // Versions that are a file of their own - final Solar + BESS proposals and uploaded quote PDFs - newest first,
+  // and the newest version made in the quote builder.
+  const isFileVersion = (v) => isEnergyProposalVersion(v) || isUploadedQuoteVersion(v);
+  const proposalVersions = versions.filter(isFileVersion).sort((a, b) => (versionOf(b) ?? 0) - (versionOf(a) ?? 0));
+  const newestManual = versions.filter((v) => !isFileVersion(v)).reduce((max, v) => Math.max(max, versionOf(v) ?? 0), 0);
   // The newest of the two goes unless the estimator picks the other.
   const defaultPick = proposalVersions.length && (!quote?.items?.length || (versionOf(proposalVersions[0]) ?? 0) > newestManual) ? proposalVersions[0].id : "quote";
   const pick = picked ?? defaultPick;
@@ -150,18 +156,35 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
           : `Once the quote is final, send it to the ${nextLabel} stage. Sales will then send the proposal to the customer to accept online.`}
       </p>
 
-      {proposalVersions.length ? (
-        <div className="handover-pick" role="radiogroup" aria-label="What goes to the customer" style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+      <div className="handover-pick" role="radiogroup" aria-label="What goes to the customer" style={{ display: "grid", gap: 8, marginBottom: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
           <div className="row-meta">What goes to the customer</div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setUploading(true)}
+            disabled={!hasPermission(PERMISSIONS.ESTIMATION_UPDATE) || opp.lifecycle !== "Active"}
+            title="Upload a finished quote PDF to send to the customer as it is"
+          >
+            <FileUp size={14} /> Upload external quote
+          </button>
+        </div>
+        {proposalVersions.length ? (
+          <>
           {proposalVersions.map((version) => (
             <label key={version.id} className="list-row" style={{ alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
               <input type="radio" name="handover-pick" checked={pick === version.id} onChange={() => setPicked(version.id)} />
               <span style={{ minWidth: 0 }}>
                 <span className="row-title">
-                  Solar + BESS proposal {version.quoteNumber} - version {versionOf(version)}
+                  {isUploadedQuoteVersion(version) ? "Uploaded quote" : "Solar + BESS proposal"} {version.quoteNumber} - version {versionOf(version)}
                 </span>
                 <span className="row-meta" style={{ display: "block", whiteSpace: "normal" }}>
-                  {[version.snapshot?.energyProposal?.title, version.grandTotal !== null && version.grandTotal !== undefined ? `${formatCurrency(version.grandTotal, { withCents: true })} net incl. GST` : null, "the commercial proposal PDF, marked final"].filter(Boolean).join(" · ")}
+                  {(isUploadedQuoteVersion(version)
+                    ? [version.snapshot.uploadedQuote.filename, version.grandTotal !== null && version.grandTotal !== undefined ? `${formatCurrency(version.grandTotal, { withCents: true })} incl. GST` : null, "sent as the uploaded PDF"]
+                    : [version.snapshot?.energyProposal?.title, version.grandTotal !== null && version.grandTotal !== undefined ? `${formatCurrency(version.grandTotal, { withCents: true })} net incl. GST` : null, "the commercial proposal PDF, marked final"]
+                  )
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
             </label>
@@ -175,7 +198,21 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
               </span>
             </span>
           </label>
-        </div>
+          </>
+        ) : null}
+      </div>
+      {uploading ? (
+        <ExternalQuoteModal
+          opp={opp}
+          allowRows={false}
+          defaultQuoteNumber={quote?.quoteNumber ?? ""}
+          onClose={() => setUploading(false)}
+          onSavedFile={(version) => {
+            setUploading(false);
+            setPicked(version.id);
+            notify(`Quote uploaded as version ${versionOf(version) ?? ""}`.trim());
+          }}
+        />
       ) : null}
 
       <div className="list-stack">
@@ -210,11 +247,19 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
           detail={inspectionMissing.length ? inspectionMissing.join(" · ") : "Not needed, or its findings are approved."}
         />
         {sendingProposal ? (
-          <CheckRow
-            done
-            title={`Solar + BESS proposal final - version ${versionOf(sendingProposal)}`}
-            detail="Marked final and saved as a quote version: this proposal PDF is what sales will send the customer."
-          />
+          isUploadedQuoteVersion(sendingProposal) ? (
+            <CheckRow
+              done
+              title={`Uploaded quote - version ${versionOf(sendingProposal)}`}
+              detail={`${sendingProposal.snapshot.uploadedQuote.filename} is saved on the job: sales will send this PDF to the customer as it is.`}
+            />
+          ) : (
+            <CheckRow
+              done
+              title={`Solar + BESS proposal final - version ${versionOf(sendingProposal)}`}
+              detail="Marked final and saved as a quote version: this proposal PDF is what sales will send the customer."
+            />
+          )
         ) : null}
         {!sendingProposal ? (
           <CheckRow

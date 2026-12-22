@@ -106,6 +106,7 @@ const fitsList = (opp, query) => {
   if (query.businessUnitId && Number(opp.businessUnitId) !== Number(query.businessUnitId)) return false;
   if (query.stage !== undefined && query.stage !== "" && Number(opp.stage) !== Number(query.stage)) return false;
   if (query.minStage !== undefined && Number(opp.stage) < Number(query.minStage)) return false;
+  if (query.maxStage !== undefined && Number(opp.stage) > Number(query.maxStage)) return false;
   if (query.lifecycle && opp.lifecycle !== query.lifecycle) return false;
   return true;
 };
@@ -496,6 +497,18 @@ export const saveQuoteVersion = createAsyncThunk(
   },
 );
 
+/** Saves an uploaded quote PDF (already on the job) as the next version, sent as it is. */
+export const saveUploadedQuoteVersion = createAsyncThunk(
+  "leads/quote/versions/upload",
+  async ({ id, body }, { rejectWithValue }) => {
+    try {
+      return await api.createUploadedQuoteVersion(id, body);
+    } catch (err) {
+      return reject(err, rejectWithValue);
+    }
+  },
+);
+
 /** A new quote from the generated one: the quote comes back as a draft, pre-filled. */
 export const startQuoteDraft = createAsyncThunk("leads/quote/draft", async (id, { rejectWithValue }) => {
   try {
@@ -520,6 +533,24 @@ export const suggestAiQuote = createAsyncThunk("leads/quote/ai/suggest", async (
 export const readAiBill = createAsyncThunk("leads/quote/ai/bill", async ({ id, body }, { rejectWithValue }) => {
   try {
     return await api.readAiBill(id, body);
+  } catch (err) {
+    return reject(err, rejectWithValue);
+  }
+});
+
+/** An external quote PDF on the job, read into rows. Nothing is saved. */
+export const readExternalQuote = createAsyncThunk("leads/quote/external/read", async ({ id, body }, { rejectWithValue }) => {
+  try {
+    return await api.readExternalQuote(id, body);
+  } catch (err) {
+    return reject(err, rejectWithValue);
+  }
+});
+
+/** The rows the user matched and approved go into the draft; the whole quote comes back. */
+export const applyExternalQuote = createAsyncThunk("leads/quote/external/apply", async ({ id, body }, { rejectWithValue }) => {
+  try {
+    return await api.applyExternalQuote(id, body);
   } catch (err) {
     return reject(err, rejectWithValue);
   }
@@ -779,10 +810,17 @@ const leadsSlice = createSlice({
         if (quote) state.quote = quote;
         if (!state.versions.some((v) => v.id === version.id)) state.versions.unshift(version);
       })
+      .addCase(saveUploadedQuoteVersion.fulfilled, (state, action) => {
+        if (!action.payload || !forOpen(state, action)) return;
+        if (!state.versions.some((v) => v.id === action.payload.id)) state.versions.unshift(action.payload);
+      })
       .addCase(startQuoteDraft.fulfilled, (state, action) => {
         if (action.payload && forOpen(state, action)) state.quote = action.payload;
       })
       .addCase(applyAiQuote.fulfilled, (state, action) => {
+        if (action.payload && forOpen(state, action)) state.quote = action.payload;
+      })
+      .addCase(applyExternalQuote.fulfilled, (state, action) => {
         if (action.payload && forOpen(state, action)) state.quote = action.payload;
       })
       .addCase(logout, () => initialState);

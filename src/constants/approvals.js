@@ -17,7 +17,7 @@ export const APPROVALS_STAGE = {
   id: 5,
   key: "approvals",
   label: "Approvals",
-  next: { id: 6, key: "procurement", short: "Procurement", label: "Procurement & delivery" },
+  next: { id: 6, key: "procurement", short: "Product Allocation", label: "Product Allocation" },
 };
 
 /** Approval kinds the coordinator works through a checklist; the rest are recorded directly. */
@@ -131,8 +131,8 @@ export const APPROVAL_RULES = [
   },
   {
     key: "approvals.complete",
-    when: "Every applicable approval is complete, then the job is sent to Procurement",
-    then: "The coordinator and owners are told it is ready to send; once someone sends it (Send to Procurement), procurement is told to create the job and start.",
+    when: "Every applicable approval is complete, then the job is sent to Product Allocation",
+    then: "The coordinator and owners are told it is ready to send; once someone sends it (Send to Product Allocation), product allocation is told to create the job and start.",
     notifies: "Operations coordinators · business owners · then the procurement manager",
   },
   {

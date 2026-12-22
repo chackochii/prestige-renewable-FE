@@ -1,7 +1,7 @@
 // Sidebar navigation is data: the page registry (GET /pages) filtered by the
 // user's permission codes and the business unit's disabled pages. Only Home
-// is fixed in code. The superadmin screens (business units, DNSP networks,
-// quote catalog) are Control Centre tabs (AdminNav), ADM only.
+// is fixed in code. The superadmin screens (business units, DNSP networks)
+// are Control Centre tabs (AdminNav), ADM only.
 
 import { hasPermission } from "@/constants/roles";
 

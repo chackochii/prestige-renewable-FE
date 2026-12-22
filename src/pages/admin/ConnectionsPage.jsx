@@ -1,6 +1,6 @@
-// Administration → Lead connections: the ad accounts this business unit
-// takes leads from, and what to paste into each platform. Reads need the
-// Admin page; writes need admin.*.
+// Administration → Lead connections: the ad accounts and ServiceM8 booking
+// forms this business unit takes leads from, and what to paste into each
+// platform. Reads need the Admin page; writes need admin.*.
 
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -15,6 +15,7 @@ import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
 import CopyLinkButton from "@/components/CopyLinkButton";
 import ConnectionFormModal from "@/features/admin/ConnectionFormModal";
+import { leadSourceTone } from "@/features/leads/leadSourceOptions";
 import { PERMISSIONS } from "@/constants/permissions";
 import { formatDate, timeAgo } from "@/helpers/dateTimeHelpers";
 import { useAuth } from "@/hooks/useAuth";
@@ -34,7 +35,7 @@ import {
 
 function SetupCard({ setup }) {
   if (!setup) return null;
-  const { webhookUrls, meta } = setup;
+  const { webhookUrls, meta, servicem8 } = setup;
   return (
     <Card
       title="Where the platforms send leads"
@@ -125,18 +126,78 @@ function SetupCard({ setup }) {
                 />
               </td>
             </tr>
+            {servicem8 ? (
+              <tr>
+                <td data-label="Platform">
+                  <strong>ServiceM8</strong>
+                </td>
+                <td data-label="Setting">Online booking inbox</td>
+                <td data-label="Value">
+                  {servicem8.pollMinutes ? (
+                    `Checked every ${servicem8.pollMinutes} minute${servicem8.pollMinutes === 1 ? "" : "s"}`
+                  ) : (
+                    <Badge tone="danger">
+                      SERVICEM8_SYNC_INTERVAL_MINUTES=0 — not polled
+                    </Badge>
+                  )}
+                  {servicem8.callbacksReachable
+                    ? " · and at once when a booking arrives (Test subscribes each connection)"
+                    : " · instant callbacks need BACKEND_URL to be a public https address"}
+                </td>
+                <td />
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>
       {!meta.tokensSealed ? (
         <p className="hint" style={{ marginTop: 12 }}>
-          Page access tokens are stored unencrypted — set INTEGRATION_SECRET_KEY
-          on the server to seal them.
+          Page access tokens and ServiceM8 API keys are stored unencrypted — set
+          INTEGRATION_SECRET_KEY on the server to seal them.
         </p>
       ) : null}
     </Card>
   );
 }
+
+function metaTestText(result) {
+  return `Token works for page “${result.page.name}” (${result.page.id}). Lead forms: ${result.forms.length ? result.forms.map((f) => `${f.name} (${f.status?.toLowerCase() || "?"})`).join(", ") : "none yet"}. ${
+    result.subscription?.subscribed
+      ? "The page is subscribed to the webhook."
+      : `The page could not be subscribed to the webhook${result.subscription?.error ? ` (${result.subscription.error})` : ""} — the token needs pages_manage_metadata.`
+  }`;
+}
+
+function serviceM8TestText(result) {
+  const types =
+    Object.entries(result.typesSeen || {})
+      .map(([type, count]) => `${type} ${count}`)
+      .join(", ") || "none";
+  const filed = result.recent.filter((m) => m.filed).length;
+  return `API key works — ${result.inboxTotal} message(s) in the ServiceM8 inbox (newest by type: ${types}). ${filed} of the newest ${result.recent.length} would be filed as leads (${result.messageTypes.join(", ")}). ${
+    result.subscription?.subscribed
+      ? "ServiceM8 will call this connection the moment a message arrives."
+      : `No instant callback${result.subscription?.error ? ` (${result.subscription.error})` : ""}.`
+  }`;
+}
+
+function syncText(platform, result) {
+  if (platform === "servicem8")
+    return `Checked ${result.scanned} recent inbox message(s): ${result.fetched} booking(s), ${result.created} new filed${result.updated ? `, ${result.updated} updated from their ServiceM8 job` : ""}${result.converted ? `, ${result.converted} converted` : ""}.`;
+  return `Checked ${result.forms} form(s), ${result.fetched} lead(s) seen, ${result.created} new filed${result.converted ? `, ${result.converted} converted` : ""}.`;
+}
+
+function rowMeta(c) {
+  if (c.platform === "meta_ads")
+    return `Page ${c.externalAccountId} · token ${c.credentials.pageAccessToken || "missing"}`;
+  if (c.platform === "servicem8")
+    return `${c.externalAccountId ? `Account ${c.externalAccountId} · ` : ""}API key ${c.credentials.apiKey || "missing"} · files ${(c.config.messageTypes || []).join(", ")}`;
+  return c.externalAccountId
+    ? `Customer ${c.externalAccountId}`
+    : "Google Ads lead forms";
+}
+
+const POLLED = ["meta_ads", "servicem8"];
 
 export default function ConnectionsPage() {
   const { hasPermission } = useAuth();
@@ -185,7 +246,9 @@ export default function ConnectionsPage() {
       notify(
         created.platform === "google_ads"
           ? "Connection added — paste its key into the Google Ads lead form"
-          : "Connection added",
+          : created.platform === "servicem8"
+            ? "Connection added — run Test to check the key and switch on instant callbacks"
+            : "Connection added",
       );
     } else {
       await updateConnection(editing.id, payload);
@@ -217,12 +280,10 @@ export default function ConnectionsPage() {
       (result) => {
         const text =
           connection.platform === "meta_ads"
-            ? `Token works for page “${result.page.name}” (${result.page.id}). Lead forms: ${result.forms.length ? result.forms.map((f) => `${f.name} (${f.status?.toLowerCase() || "?"})`).join(", ") : "none yet"}. ${
-                result.subscription?.subscribed
-                  ? "The page is subscribed to the webhook."
-                  : `The page could not be subscribed to the webhook${result.subscription?.error ? ` (${result.subscription.error})` : ""} — the token needs pages_manage_metadata.`
-              }`
-            : result.hint;
+            ? metaTestText(result)
+            : connection.platform === "servicem8"
+              ? serviceM8TestText(result)
+              : result.hint;
         setResults((r) => ({
           ...r,
           [connection.id]: { tone: "success", text },
@@ -241,7 +302,7 @@ export default function ConnectionsPage() {
           ...r,
           [connection.id]: {
             tone: "success",
-            text: `Checked ${result.forms} form(s), ${result.fetched} lead(s) seen, ${result.created} new filed${result.converted ? `, ${result.converted} converted` : ""}.`,
+            text: syncText(connection.platform, result),
           },
         }));
         load();
@@ -255,7 +316,9 @@ export default function ConnectionsPage() {
       () => rotateConnectionSecret(connection.id),
       () => {
         notify(
-          "New key made — update the Google Ads lead form, the old key stopped working",
+          connection.platform === "servicem8"
+            ? "New callback address made — run Test to point ServiceM8 at it"
+            : "New key made — update the Google Ads lead form, the old key stopped working",
           "info",
         );
         load();
@@ -278,7 +341,7 @@ export default function ConnectionsPage() {
     <>
       <PageHeader
         title="Lead connections"
-        description={`The Meta and Google Ads accounts ${unit?.name || "this unit"} takes leads from. Leads arrive in the lead inbox for review.`}
+        description={`The Meta, Google Ads and ServiceM8 accounts ${unit?.name || "this unit"} takes leads from. Leads arrive in the lead inbox for review.`}
         actions={
           <>
             <Link className="btn btn-ghost" to="/leads/inbox">
@@ -308,7 +371,7 @@ export default function ConnectionsPage() {
           <EmptyState
             icon={<Plug size={28} strokeWidth={1.5} />}
             title="No connections yet"
-            body="Add the Facebook Page or Google Ads account this unit runs lead ads on. Each lead it produces is then filed here automatically."
+            body="Add the Facebook Page or Google Ads account this unit runs lead ads on, or the ServiceM8 account behind its online booking form. Each lead it produces is then filed here automatically."
           />
         ) : (
           rows.map((c) => {
@@ -330,7 +393,7 @@ export default function ConnectionsPage() {
                     }}
                   >
                     {c.name}
-                    <Badge tone={c.platform === "meta_ads" ? "info" : "gold"}>
+                    <Badge tone={leadSourceTone(c.platform)}>
                       {c.platformLabel}
                     </Badge>
                     {!c.isActive ? <Badge tone="danger">Off</Badge> : null}
@@ -339,20 +402,36 @@ export default function ConnectionsPage() {
                     ) : null}
                   </div>
                   <div className="row-meta">
-                    {c.platform === "meta_ads"
-                      ? `Page ${c.externalAccountId} · token ${c.credentials.pageAccessToken || "missing"}`
-                      : c.externalAccountId
-                        ? `Customer ${c.externalAccountId}`
-                        : "Google Ads lead forms"}
+                    {rowMeta(c)}
                     {" · "}
                     {c.leadCount} lead{c.leadCount === 1 ? "" : "s"} filed
                     {c.lastEventAt
                       ? ` · last ${timeAgo(c.lastEventAt)}`
                       : " · nothing received yet"}
-                    {c.platform === "meta_ads" && c.lastSyncAt
+                    {POLLED.includes(c.platform) && c.lastSyncAt
                       ? ` · polled ${timeAgo(c.lastSyncAt)}`
                       : ""}
                   </div>
+                  {c.platform === "servicem8" && c.webhookUrl ? (
+                    <div
+                      className="row-meta"
+                      style={{
+                        marginTop: 6,
+                        display: "flex",
+                        gap: 8,
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      Callback:{" "}
+                      <code className="enquiry-link">{c.webhookUrl}</code>
+                      <CopyLinkButton
+                        value={c.webhookUrl}
+                        label="Copy"
+                        toast="Callback address copied — Test registers it with ServiceM8 for you"
+                      />
+                    </div>
+                  ) : null}
                   {c.platform === "google_ads" ? (
                     <div
                       className="row-meta"
@@ -410,26 +489,35 @@ export default function ConnectionsPage() {
                       {busy === `test:${c.id}` ? "Testing…" : "Test"}
                     </button>
                   ) : null}
-                  {canUpdate && c.platform === "meta_ads" ? (
+                  {canUpdate && POLLED.includes(c.platform) ? (
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => sync(c)}
                       disabled={busy === `sync:${c.id}`}
-                      title="Pull leads from the page's forms now"
+                      title={
+                        c.platform === "servicem8"
+                          ? "Check the ServiceM8 inbox for new bookings now"
+                          : "Pull leads from the page's forms now"
+                      }
                     >
                       {busy === `sync:${c.id}` ? "Pulling…" : "Pull leads now"}
                     </button>
                   ) : null}
-                  {canUpdate && c.platform === "google_ads" ? (
+                  {canUpdate &&
+                  (c.platform === "google_ads" || c.platform === "servicem8") ? (
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
                       onClick={() => rotate(c)}
                       disabled={busy === `rotate:${c.id}`}
-                      title="Make a new key; the old one stops working"
+                      title={
+                        c.platform === "servicem8"
+                          ? "Make a new callback address; the old one stops working"
+                          : "Make a new key; the old one stops working"
+                      }
                     >
-                      New key
+                      {c.platform === "servicem8" ? "New address" : "New key"}
                     </button>
                   ) : null}
                   {canUpdate ? (
@@ -460,6 +548,7 @@ export default function ConnectionsPage() {
       {editing ? (
         <ConnectionFormModal
           connection={editing === "new" ? null : editing}
+          serverServiceM8Key={Boolean(setup?.servicem8?.serverKeySet)}
           onClose={() => setEditing(null)}
           onSave={save}
         />
