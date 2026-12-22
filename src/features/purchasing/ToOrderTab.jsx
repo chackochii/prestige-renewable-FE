@@ -23,6 +23,7 @@ import { PERMISSIONS } from "@/constants/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/services/api/client";
 import { createPurchaseOrder, getToOrder, listProducts } from "@/services/api/inventoryApi";
+import NewProductDialog from "@/features/inventory/NewProductDialog";
 import { qty } from "@/features/inventory/inventoryOptions";
 
 /** Allocates `quantity` to the requests, oldest first. */
@@ -210,6 +211,7 @@ export default function ToOrderTab({ unitId, basics, onChanged, onOrdered }) {
   const [rows, setRows] = useState([]);
   const [raising, setRaising] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [creating, setCreating] = useState(false); // the "New product" form is open
   const [foundIds, setFoundIds] = useState([]); // the products matching the current search
   const [catalog, setCatalog] = useState(null); // products, loaded the first time "Add a product" is used
   const [notice, setNotice] = useState("");
@@ -271,9 +273,7 @@ export default function ToOrderTab({ unitId, basics, onChanged, onOrdered }) {
     setAdding(true);
     searchProducts("");
   };
-  const addProduct = (id) => {
-    const p = catalog?.find((c) => String(c.id) === String(id));
-    if (!p) return;
+  const addCatalogProduct = (p) => {
     const prices = (p.suppliers ?? []).map((s) => ({ supplierId: s.supplierId, unitCost: s.unitCost }));
     const preferred = p.suppliers?.find((s) => s.isPreferred) ?? p.suppliers?.[0];
     setRows((rs) =>
@@ -285,6 +285,21 @@ export default function ToOrderTab({ unitId, basics, onChanged, onOrdered }) {
           ],
     );
     setAdding(false);
+  };
+  const addProduct = (id) => {
+    const p = catalog?.find((c) => String(c.id) === String(id));
+    if (p) addCatalogProduct(p);
+  };
+  // A product that was not in the catalogue yet: created in the inventory, then put on the list.
+  const onCreated = (saved) => {
+    setCreating(false);
+    if (!saved.stocked) {
+      setState((s) => ({ ...s, error: `${saved.name} is a service, so it is not stocked or bought in. Add it as an additional item on the order instead.` }));
+      return;
+    }
+    setCatalog((c) => [...(c ?? []).filter((x) => x.id !== saved.id), saved]);
+    addCatalogProduct(saved);
+    setNotice(`${saved.name} was added to the inventory and to this list.`);
   };
   const options = (catalog ?? []).filter((p) => foundIds.includes(p.id)).map((p) => ({ value: String(p.id), label: productLabel(p) }));
 
@@ -307,6 +322,9 @@ export default function ToOrderTab({ unitId, basics, onChanged, onOrdered }) {
               <Plus size={14} /> Add a product
             </button>
           )}
+          <button type="button" className="btn btn-ghost" onClick={() => setCreating(true)}>
+            <Plus size={14} /> New product
+          </button>
           <span className="row-meta">
             {chosen.length ? `${chosen.length} selected` : "Tick the lines to order now."}
           </span>
@@ -391,6 +409,8 @@ export default function ToOrderTab({ unitId, basics, onChanged, onOrdered }) {
           </div>
         </div>
       ) : null}
+
+      {creating ? <NewProductDialog unitId={unitId} onClose={() => setCreating(false)} onSaved={onCreated} /> : null}
 
       {raising ? (
         <RaiseModal

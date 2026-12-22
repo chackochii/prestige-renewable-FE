@@ -10,6 +10,7 @@ import CrewAvailabilityTask from "@/features/construction/tasks/CrewAvailability
 import CustomerSlotsTask from "@/features/construction/tasks/CustomerSlotsTask";
 import LockCrewTask from "@/features/construction/tasks/LockCrewTask";
 import { HandoverTask, SerialsTask } from "@/features/construction/tasks/WarrantyTasks";
+import ShareDocsTask from "@/features/construction/tasks/ShareDocsTask";
 import { BoqTask, ExtraMaterialsTask, GreenDealPhotosTask, InstallationTask, JobDetailsTask, SwmsTask } from "@/features/construction/tasks/SimpleTasks";
 
 // One task on a tab: its heading, its form and its own Mark complete.
@@ -55,6 +56,9 @@ export default function TaskSection({ def, opp, unit, record, update, canEdit, s
       break;
     case "handover":
       body = <HandoverTask {...props} />;
+      break;
+    case "share_docs":
+      body = <ShareDocsTask {...props} />;
       break;
     default:
       body = <InstallationChecklist items={def.items} checked={t.checked} canEdit={canEdit} onToggle={(key, on) => setT({ checked: { ...t.checked, [key]: on } })} />;

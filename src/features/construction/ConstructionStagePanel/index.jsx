@@ -28,7 +28,7 @@ const STATUS_TONE = { done: "success", now: "info", todo: "neutral" };
 const CREW_FORM_TABS = ["onsite", "extras", "warranty"];
 const TASKS_BY_KEY = Object.fromEntries(CONSTRUCTION_TASKS.map((d) => [d.key, d]));
 
-export default function ConstructionStagePanel({ opp, unit, onOpenTasks }) {
+export default function ConstructionStagePanel({ opp, unit, onOpenTasks, initialTab }) {
   const stage = stageById(CONSTRUCTION_STAGE_ID);
   const { hasPermission } = useAuth();
   const job = useConstructionJob(opp?.id);
@@ -37,7 +37,11 @@ export default function ConstructionStagePanel({ opp, unit, onOpenTasks }) {
   const canEdit = hasPermission(PERMISSIONS.CONSTRUCTION_UPDATE) && !notThereYet && opp.lifecycle === "Active" && job.status === "ready";
 
   const statuses = tabStatuses(record.tasks);
-  const [picked, setPicked] = useState(null);
+  // Opened from another stage for one tab's work: start there.
+  const [picked, setPicked] = useState(() => {
+    const at = CONSTRUCTION_TABS.findIndex((tb) => tb.key === initialTab);
+    return at < 0 ? null : at;
+  });
   const index = picked ?? Math.max(0, statuses.indexOf("now"));
   const tab = CONSTRUCTION_TABS[index];
   const defs = tab.tasks.map((k) => TASKS_BY_KEY[k]);

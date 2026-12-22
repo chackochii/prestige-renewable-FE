@@ -4,7 +4,7 @@
 
 import { apiClient, unwrap } from "./client";
 
-/** → { opportunityId, record, slotCrews: { [slotId]: [{ id, name, type }] }, version, updatedAt }; record.crew is the days booked on the crew calendar for this job */
+/** → { opportunityId, record, slotCrews: { [slotId]: [{ id, name, type, free: "full" | "first" | "second" }] }, version, updatedAt }; record.crew is the crews booked on the calendar for this job, a row per crew per day */
 export async function getConstruction(opportunityId) {
   return unwrap(await apiClient.get(`/construction/jobs/${opportunityId}`));
 }
@@ -14,16 +14,31 @@ export async function saveConstruction(opportunityId, body) {
   return unwrap(await apiClient.patch(`/construction/jobs/${opportunityId}`, body));
 }
 
-/** slots: [{ id?, date: "YYYY-MM-DD", time: "morning" | "afternoon" }] - each needs a crew free; replaces the list on offer */
-export async function offerCustomerSlots(opportunityId, slots) {
-  return unwrap(await apiClient.put(`/construction/jobs/${opportunityId}/slots`, { slots }));
+/** The customer's days, as told to the office. changes: { add?, remove?: [{ date: "YYYY-MM-DD", time: "morning" | "afternoon" }] } */
+export async function changeCustomerDates(opportunityId, changes) {
+  return unwrap(await apiClient.put(`/construction/jobs/${opportunityId}/slots`, changes));
 }
 
-export async function confirmCustomerSlot(opportunityId, slotId) {
-  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/slots/confirm`, { slotId }));
+/** { via: "email" | "whatsapp", to } - records who the date-picker link is going to; returns the record and linkToken. */
+export async function shareCustomerDates(opportunityId, body) {
+  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/slots/share`, body));
 }
 
-/** body: { installWindowStart, installWindowEnd, electricalContractor?, civilContractor?, bookings: [{ crewId, date, part: "full" | "first" | "second" }] } */
+export async function getCustomerDatesLink(opportunityId) {
+  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/slots/link`));
+}
+
+// The customer's own page (no sign-in).
+export async function getPublicCustomerDates(token) {
+  return unwrap(await apiClient.get(`/public/customer-dates/${encodeURIComponent(token)}`));
+}
+
+/** body: { name, slots: [{ date, time }] } */
+export async function submitPublicCustomerDates(token, body) {
+  return unwrap(await apiClient.post(`/public/customer-dates/${encodeURIComponent(token)}`, body));
+}
+
+/** body: { electricalContractor?, civilContractor?, bookings: [{ crewId, date, part: "full" | "first" | "second" }] } */
 export async function lockCrewSchedule(opportunityId, body) {
   return unwrap(await apiClient.put(`/construction/jobs/${opportunityId}/schedule`, body));
 }
@@ -42,6 +57,29 @@ export async function sendPreStartPack(opportunityId, body) {
 /** The link of a pack already sent (to open WhatsApp again): the record plus linkToken. */
 export async function getPreStartLink(opportunityId) {
   return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/prestart/link`));
+}
+
+// ── Documents shared with the client (Warranty & handover) ──
+
+/** body: { via: "email" | "whatsapp", to } → the record plus linkToken, for the client's download link. The CCEW must be uploaded first. */
+export async function shareCcewWithClient(opportunityId, body) {
+  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/share/ccew/send`, body));
+}
+
+/** The link already shared (to copy it again): the record plus linkToken. */
+export async function getCcewLink(opportunityId) {
+  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/share/ccew/link`));
+}
+
+/** The client's page (no sign-in). → { number, customer, site, document: { title, name }, sharedAt, business } */
+export async function getPublicClientDocument(token) {
+  return unwrap(await apiClient.get(`/public/client-documents/${encodeURIComponent(token)}`));
+}
+
+/** The shared file, as a Blob. */
+export async function fetchPublicClientDocumentFile(token) {
+  const res = await apiClient.get(`/public/client-documents/${encodeURIComponent(token)}/file`, { responseType: "blob", timeout: 60000 });
+  return res.data;
 }
 
 // ── The crew's own page (no sign-in: the token in the link is the authority) ──

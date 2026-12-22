@@ -1,8 +1,13 @@
 // One job's split invoicing: the accepted value in stages, each a share the user
 // can raise or lower before it is billed, and the variations and extras added to
 // the final one. A stage becomes an invoice when it is raised.
+//
+// The plan (the stages and their shares) lives on the server, which keeps the
+// stages still to be invoiced adding up to 100%: raise the first invoice at 40%
+// and the balance is worked out at once, for everyone. This screen only asks the
+// server for it again whenever the job's invoices change.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Plus, ReceiptText, RotateCcw, Trash2 } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
@@ -13,9 +18,11 @@ import FinalExtras from "@/features/invoicing/FinalExtras";
 import InvoiceButtons from "@/features/invoicing/InvoiceButtons";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import {
+  MAX_STAGES,
   STATUS_META,
   buildSchedule,
   dateFromToday,
+  dueDateProblem,
   finalKeyOf,
   invoiceNumberFor,
   money,
@@ -23,16 +30,17 @@ import {
   rebalance,
   round2,
   scheduledPercent,
+  shareProblem,
+  stageNameProblem,
   sumAmounts,
   unitSplit,
   writeExtras,
 } from "@/helpers/invoicing";
 import { oppTitle } from "@/helpers/opportunity";
-import { changeInvoice, raiseInvoice } from "@/slices/invoicingSlice";
-import { useAppDispatch } from "@/store";
+import { changeInvoice, fetchPlan, raiseInvoice, savePlan } from "@/slices/invoicingSlice";
+import { useAppDispatch, useAppSelector } from "@/store";
 
-// Stage shares and extras not yet on an invoice have no place in the API yet, so
-// they are remembered in this browser.
+// Extras not yet on an invoice have no place in the API yet, so they are remembered in this browser.
 const readStored = (key) => {
   try {
     return JSON.parse(localStorage.getItem(key));
@@ -52,12 +60,14 @@ const describe = (label, percent, extras) => `${label} (${percent}% of contract)
 
 export default function JobSchedule({ job, unit, payments, canCreate, canUpdate, onAction, onBack, onError, onNotice }) {
   const dispatch = useAppDispatch();
-  const planKey = `invoice-plan:${job.id}`;
   const extrasKey = `invoice-extras:${job.id}`;
   const contract = Number(job.acceptedValue) || 0;
   const jobPayments = payments.filter((p) => p.job.id === job.id);
 
-  const [plan, setPlan] = useState(() => readStored(planKey) || unitSplit(unit));
+  const serverPlan = useAppSelector((s) => s.invoicing.plans[job.id]);
+  const [pending, setPending] = useState(null); // the plan as just edited, until the server has answered
+  const plan = pending ?? serverPlan?.stages ?? unitSplit(unit);
+  const planReady = Boolean(pending || serverPlan);
   const finalKey = finalKeyOf(plan);
   const rows = buildSchedule(contract, plan, jobPayments);
   const finalPayment = rows.find((r) => r.key === finalKey)?.payment ?? null;
@@ -67,9 +77,24 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   const [drafts, setDrafts] = useState({}); // stage key → { percent?, dueAt? } typed and not yet saved
   const [busy, setBusy] = useState(null);
 
-  const savePlan = (next) => {
-    setPlan(next);
-    store(planKey, next);
+  // Ask the server for the plan again whenever this job's invoices change (raised, changed, cancelled, paid ...).
+  const invoicesSignature = jobPayments.map((p) => `${p.id}:${p.status}:${p.amountInc}:${p.milestone}:${p.notes ?? ""}`).join("|");
+  useEffect(() => {
+    dispatch(fetchPlan(job.id)).unwrap().catch((err) => onError(err));
+    // onError is the page's setter; the plan is fetched when the job or its invoices change, not when it is re-created.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, job.id, invoicesSignature]);
+
+  /** The plan as edited here goes to the server, which balances it. changedKey: the stage whose share was just typed. */
+  const savePlanTo = async (next, changedKey = null) => {
+    setPending(next);
+    try {
+      await dispatch(savePlan({ opportunityId: job.id, body: { stages: next, changedKey: changedKey ?? undefined } })).unwrap();
+    } catch (err) {
+      onError(err);
+      dispatch(fetchPlan(job.id));
+    }
+    setPending(null);
   };
   const changeExtras = (next) => {
     setExtras(next);
@@ -85,16 +110,57 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   const extrasChanged = finalPayment && writeExtras(extras) !== writeExtras(readExtras(finalPayment.notes));
   const clampPercent = (value) => Math.min(100, Math.max(0, round2(value)));
 
+  const overContract = (base, exceptKey) =>
+    round2(rows.reduce((sum, r) => sum + (r.payment && r.key !== exceptKey ? r.base : 0), 0) + base) > contract + 0.01;
+  const roomLeft = (exceptKey) => Math.max(0, round2(contract - rows.reduce((sum, r) => sum + (r.payment && r.key !== exceptKey ? r.base : 0), 0)));
+
+  // What is wrong with a row's share and due date, if anything - shown beside the boxes, and it holds the buttons back.
+  const problemsOf = (row) => {
+    const typed = drafts[row.key]?.percent;
+    const dueTyped = drafts[row.key]?.dueAt;
+    const percent = typed === undefined ? row.percent : typed;
+    let share = "";
+    if (row.payment) {
+      if (typed !== undefined) {
+        if (typed === "" || !Number.isFinite(Number(typed)) || Number(typed) < 0.01 || Number(typed) > 100) share = "An invoice's share is between 0.01% and 100%. Cancel the invoice to remove it.";
+        else if (overContract(round2((contract * clampPercent(typed)) / 100), row.key)) share = `Only ${money(roomLeft(row.key))} is left to invoice. Lower the share.`;
+      }
+    } else if (typed !== undefined) {
+      share = shareProblem(rows, row.key, typed);
+    }
+    // A stage with no share yet is not an error, just not ready: said quietly under the box, and it cannot be raised.
+    let hint = "";
+    if (!share && !row.payment && !(Number(percent) > 0)) hint = roomLeft(row.key) <= 0.005 ? "The whole accepted value is already invoiced." : `Give ${row.label} a share above 0% to raise it.`;
+    if (!share && !row.payment && overContract(round2((contract * clampPercent(percent)) / 100), row.key)) share = `Only ${money(roomLeft(row.key))} is left to invoice.`;
+    const due = row.payment ? (dueTyped === undefined ? "" : dueDateProblem(dueTyped, row.payment.dueAt || "")) : dueDateProblem(dueTyped ?? dateFromToday(7));
+    return { share, hint, due, any: Boolean(share || hint || due) };
+  };
+
   /** A share typed on a stage not yet raised: keep it, and let the last open stage take up the difference. */
   const commitShare = (row) => {
     const typed = drafts[row.key]?.percent;
     if (typed === undefined || row.payment) return;
-    savePlan(rebalance(plan, rows, row.key, clampPercent(typed)));
+    if (shareProblem(rows, row.key, typed)) return; // the problem stays beside the box until the share is fixed
+    savePlanTo(rebalance(plan, rows, row.key, round2(typed)), row.key);
     clearDraft(row.key);
   };
 
-  const overContract = (base, exceptKey) =>
-    round2(rows.reduce((sum, r) => sum + (r.payment && r.key !== exceptKey ? r.base : 0), 0) + base) > contract + 0.01;
+  /** A stage's name typed: kept when it is a good one, otherwise the problem is shown beside the box. */
+  const commitLabel = (row) => {
+    const typed = drafts[row.key]?.label;
+    if (typed === undefined) return;
+    const label = typed.replace(/\s+/g, " ").trim();
+    if (stageNameProblem(label, plan, row.key)) return;
+    if (label !== row.label) savePlanTo(plan.map((m) => (m.key === row.key ? { ...m, label } : m)));
+    setDrafts((all) => ({ ...all, [row.key]: { ...all[row.key], label: undefined } }));
+  };
+
+  const standardSplit = () => {
+    const next = unitSplit(unit);
+    const kept = rows.find((r) => r.payment && plan.some((m) => m.key === r.key) && !next.some((m) => m.key === r.key));
+    if (kept) return onError(`${kept.label} has already been invoiced, so the standard split cannot replace it. Cancel its invoice first.`);
+    return savePlanTo(next);
+  };
 
   const send = async (key, action, done) => {
     setBusy(key);
@@ -110,8 +176,12 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   };
 
   const raise = (row) => {
-    if (!(row.percent > 0)) return onError(`Give ${row.label} a share above 0% before raising it.`);
-    if (overContract(row.base, row.key)) return onError("That would invoice more than the accepted value. Lower a share first.");
+    // A share typed on this stage counts even if the box has not lost focus yet.
+    const typed = drafts[row.key]?.percent;
+    const percent = typed === undefined ? row.percent : clampPercent(typed);
+    const base = percent === row.percent ? row.base : round2((contract * percent) / 100);
+    const problems = problemsOf(row);
+    if (problems.any) return onError(problems.share || problems.hint || problems.due);
     const lines = row.key === finalKey ? extras : [];
     const number = invoiceNumberFor(job, jobPayments);
     return send(
@@ -119,8 +189,8 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
       raiseInvoice({
         opportunityId: job.id,
         milestone: row.key,
-        description: describe(row.label, row.percent, lines),
-        amountInc: round2(row.base + sumAmounts(lines)),
+        description: describe(row.label, percent, lines),
+        amountInc: round2(base + sumAmounts(lines)),
         gstRatePct,
         invoiceNumber: number,
         dueAt: drafts[row.key]?.dueAt ?? dateFromToday(7),
@@ -135,10 +205,9 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
     const typed = drafts[row.key]?.percent;
     const percent = typed === undefined ? row.percent : clampPercent(typed);
     const base = percent === row.percent ? row.base : round2((contract * percent) / 100);
-    if (!(percent > 0)) return onError("An invoice cannot be 0%. Cancel it instead.");
-    if (overContract(base, row.key)) return onError("That would invoice more than the accepted value. Lower a share first.");
+    const problems = problemsOf(row);
+    if (problems.any) return onError(problems.share || problems.due);
     const lines = row.key === finalKey ? extras : row.extras;
-    if (percent !== row.percent) savePlan(rebalance(plan, rows, row.key, percent));
     return send(
       row.key,
       changeInvoice({
@@ -155,9 +224,10 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   };
 
   const addStage = () => {
+    if (plan.length >= MAX_STAGES) return onError(`A plan has at most ${MAX_STAGES} stages.`);
     const stage = { key: `stage-${Date.now().toString(36)}`, label: "Extra stage", percent: 0 };
     const at = plan.findIndex((m) => m.key === finalKey);
-    savePlan([...plan.slice(0, at), stage, ...plan.slice(at)]);
+    savePlanTo([...plan.slice(0, at), stage, ...plan.slice(at)]);
   };
 
   return (
@@ -185,10 +255,10 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
                 {![0, 10].includes(Number(gstRatePct)) ? <option value={gstRatePct}>Includes {gstRatePct}% GST</option> : null}
               </select>
             </div>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => savePlan(unitSplit(unit))}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={standardSplit}>
               <RotateCcw size={14} /> Standard split
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={addStage}>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={plan.length >= MAX_STAGES} title={plan.length >= MAX_STAGES ? `A plan has at most ${MAX_STAGES} stages` : undefined} onClick={addStage}>
               <Plus size={14} /> Add stage
             </button>
           </>
@@ -206,13 +276,17 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
               (drafts[row.key]?.dueAt !== undefined && drafts[row.key].dueAt !== payment.dueAt) ||
               (row.key === finalKey && extrasChanged));
           const lines = payment ? row.extras : row.key === finalKey ? extras : [];
+          const problems = problemsOf(row);
+          const nameTyped = drafts[row.key]?.label;
+          const nameError = nameTyped !== undefined ? stageNameProblem(nameTyped, plan, row.key) : "";
           return (
             <div key={row.key} style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 16, marginBottom: 12 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                   {planned && !payment && row.key.startsWith("stage-") ? (
-                    <div className="field" style={{ margin: 0 }}>
-                      <input aria-label="Stage name" value={planned.label} maxLength={60} onChange={(e) => savePlan(plan.map((m) => (m.key === row.key ? { ...m, label: e.target.value } : m)))} />
+                    <div className={`field${nameError ? " invalid" : ""}`} style={{ margin: 0 }}>
+                      <input aria-label="Stage name" value={nameTyped ?? planned.label} maxLength={60} onChange={(e) => draft(row.key, { label: e.target.value })} onBlur={() => commitLabel(row)} />
+                      {nameError ? <span className="field-error">{nameError}</span> : null}
                     </div>
                   ) : (
                     <strong>{row.label}</strong>
@@ -224,7 +298,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
               </div>
 
               <div className="form-grid auto" style={{ alignItems: "end" }}>
-                <div className="field">
+                <div className={`field${problems.share ? " invalid" : ""}`}>
                   <label htmlFor={`share-${row.key}`}>Share of accepted value (%)</label>
                   <NumberInput
                     id={`share-${row.key}`}
@@ -236,16 +310,20 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
                     onChange={(percent) => draft(row.key, { percent })}
                     onBlur={() => commitShare(row)}
                   />
+                  {problems.share ? <span className="field-error">{problems.share}</span> : null}
+                  {!problems.share && problems.hint ? <span className="hint" style={{ display: "block", marginTop: 4 }}>{problems.hint}</span> : null}
                 </div>
-                <div className="field">
+                <div className={`field${problems.due ? " invalid" : ""}`}>
                   <label htmlFor={`due-${row.key}`}>Due date</label>
                   <input
                     id={`due-${row.key}`}
                     type="date"
                     disabled={payment ? !canUpdate : !canCreate}
                     value={drafts[row.key]?.dueAt ?? (payment ? payment.dueAt || "" : dateFromToday(7))}
+                    min={payment ? undefined : dateFromToday(0)}
                     onChange={(e) => draft(row.key, { dueAt: e.target.value })}
                   />
+                  {problems.due ? <span className="field-error">{problems.due}</span> : null}
                 </div>
               </div>
 
@@ -277,7 +355,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
                 <div>
                   {!payment && planned && row.key !== finalKey ? (
-                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => savePlan(rebalance(plan, rows, row.key, 0).filter((m) => m.key !== row.key))}>
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => savePlanTo(rebalance(plan, rows, row.key, 0).filter((m) => m.key !== row.key))}>
                       <Trash2 size={14} /> Remove stage
                     </button>
                   ) : null}
@@ -285,14 +363,14 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
                 {payment ? (
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                     {changed && canUpdate ? (
-                      <button type="button" className="btn btn-primary btn-sm" disabled={busy === row.key} onClick={() => update(row)}>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={busy === row.key || problems.any} onClick={() => update(row)}>
                         {busy === row.key ? "Saving…" : "Save changes"}
                       </button>
                     ) : null}
                     <InvoiceButtons payment={payment} job={job} unit={unit} canUpdate={canUpdate} onAction={onAction} onError={onError} />
                   </div>
                 ) : canCreate ? (
-                  <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(busy)} onClick={() => raise(row)}>
+                  <button type="button" className="btn btn-primary btn-sm" disabled={Boolean(busy) || problems.any} onClick={() => raise(row)}>
                     <ReceiptText size={14} /> {busy === row.key ? "Raising…" : "Raise invoice"}
                   </button>
                 ) : null}
@@ -300,7 +378,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
             </div>
           );
         })}
-        {Math.abs(scheduled - 100) > 0.02 ? (
+        {planReady && Math.abs(scheduled - 100) > 0.02 ? (
           <Alert tone="warning">
             The stages add up to {scheduled}% of the accepted value, not 100%.
           </Alert>

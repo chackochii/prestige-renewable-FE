@@ -1,8 +1,9 @@
 // Construction → Crew availability. Every active crew over a window of 20 days,
-// starting today, internal and external crews alike. The arrows move the window
-// 20 days at a time. Click a day to mark a full day, first half or second half,
-// or use Leave for leave and not available. The calendar is kept on the server;
-// the construction tasks read these days when a job's crew is chosen.
+// starting today, internal and external crews alike. Each crew marks the days it
+// is FREE: a full day, the first half or the second half; or leave / not available.
+// A day with no mark is not offered. The arrows move the window 20 days at a time.
+// The calendar is kept on the server; the construction tasks offer a job only the
+// days crews marked free.
 
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -33,7 +34,7 @@ const startOfToday = () => {
 export default function CrewCalendarPage() {
   const { hasPermission } = useAuth();
   const canEdit = hasPermission(PERMISSIONS.CONSTRUCTION_UPDATE) || hasPermission(PERMISSIONS.ADMIN_UPDATE);
-  const { activeCrews, setDay, stateOf, loadThrough, calendarStatus, calendarError, saveError, clearSaveError } = useCrewCalendar();
+  const { activeCrews, setDay, stateOf, heldOf, loadThrough, calendarStatus, calendarError, saveError, clearSaveError } = useCrewCalendar();
   // How many days the window has moved from today; never before today.
   const [shift, setShift] = useState(0);
   const days = useMemo(() => {
@@ -139,6 +140,7 @@ export default function CrewCalendarPage() {
             days={days}
             stateOf={stateOf}
             setDay={setDay}
+            heldOf={heldOf}
             canEdit={canEdit}
             grouped
             showFree

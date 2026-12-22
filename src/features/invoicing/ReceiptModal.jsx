@@ -9,7 +9,7 @@ import Alert from "@/components/Alert";
 import Field from "@/components/Field";
 import Modal from "@/components/Modal";
 import ReceiptFields, { ReceiptPreview } from "@/features/invoicing/ReceiptFields";
-import { dateFromToday, money } from "@/helpers/invoicing";
+import { dateFromToday, money, receiptProblems } from "@/helpers/invoicing";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { fetchDocumentBlob, uploadOpportunityAttachment } from "@/services/api/leadsApi";
 import { checkReceipt, recordPayment } from "@/slices/invoicingSlice";
@@ -47,12 +47,14 @@ export default function ReceiptModal({ payment, onClose, onDone }) {
 
   const amount = Number(value.amount) || 0;
   const tooMuch = amount > payment.balance + 0.005;
+  const problems = receiptProblems(value, { maxAmount: payment.balance });
+  const invalid = Boolean(problems.amount || problems.paidAt);
   const label = payment.invoiceNumber || payment.description;
 
   const details = () => ({ amount, receivedAt: value.paidAt || undefined, method: value.method, reference: value.reference.trim() || undefined });
 
   const approve = async () => {
-    if (!(amount > 0)) return setError("Enter the amount that arrived.");
+    if (invalid) return setError(problems.amount || problems.paidAt);
     setBusy(true);
     setError("");
     try {
@@ -103,11 +105,11 @@ export default function ReceiptModal({ payment, onClose, onDone }) {
             Close
           </button>
           {sent ? (
-            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => (rejecting ? reject() : setRejecting(true))}>
+            <button type="button" className="btn btn-danger" disabled={busy || (rejecting && !reason.trim())} onClick={() => (rejecting ? reject() : setRejecting(true))}>
               <XCircle size={14} /> {rejecting ? "Confirm reject" : "Reject"}
             </button>
           ) : null}
-          <button type="button" className="btn btn-primary" disabled={busy || tooMuch} onClick={approve}>
+          <button type="button" className="btn btn-primary" disabled={busy || invalid} onClick={approve}>
             <CheckCircle2 size={14} /> {busy ? "Saving…" : sent ? "Approve - the client has paid" : "Record payment"}
           </button>
         </>
@@ -122,8 +124,7 @@ export default function ReceiptModal({ payment, onClose, onDone }) {
           {proof ? <ReceiptPreview file={proof} name={sent.fileName} /> : <p className="row-meta">Opening {sent.fileName}…</p>}
         </>
       ) : null}
-      <ReceiptFields value={value} onChange={setValue} showFile={!sent} disabled={busy} />
-      {tooMuch ? <Alert tone="warning">That is more than the {money(payment.balance)} outstanding on this invoice.</Alert> : null}
+      <ReceiptFields value={value} onChange={setValue} showFile={!sent} disabled={busy} maxAmount={payment.balance} />
       {!tooMuch && amount > 0 && amount < payment.balance ? <Alert tone="info">{money(payment.balance - amount)} will still be owing after this.</Alert> : null}
       {rejecting ? (
         <Field label="Why is it rejected?" required htmlFor="rc-reason">

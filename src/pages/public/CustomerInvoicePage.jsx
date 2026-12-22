@@ -12,7 +12,7 @@ import { COMPANY } from "@/constants/proposalTerms";
 import ReceiptFields from "@/features/invoicing/ReceiptFields";
 import { unitLogo } from "@/helpers/brand";
 import { formatDate } from "@/helpers/dateTimeHelpers";
-import { dateFromToday, money } from "@/helpers/invoicing";
+import { dateFromToday, money, nameProblem, receiptProblems } from "@/helpers/invoicing";
 import { downloadTaxInvoicePdf } from "@/helpers/taxInvoicePdf";
 import { getErrorMessage } from "@/services/api/client";
 import { acceptPublicInvoice, getPublicInvoice, submitPublicReceipt } from "@/services/api/invoicingApi";
@@ -24,10 +24,15 @@ function AcceptForm({ token, onDone }) {
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  const nameError = nameProblem(name);
 
   const accept = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !agreed) return setError("Enter your name and tick the box to accept.");
+    setAttempted(true);
+    if (nameError) return setError(""); // the problem is shown beside the name box
+    if (!agreed) return setError("Tick the box to say you have checked the invoice and accept it.");
+    setError("");
     setBusy(true);
     try {
       return onDone(await acceptPublicInvoice(token, name.trim()));
@@ -40,7 +45,7 @@ function AcceptForm({ token, onDone }) {
   return (
     <form onSubmit={accept}>
       <h2 style={HEADING}>1. Accept the invoice</h2>
-      <Field label="Your name" required htmlFor="ci-name">
+      <Field label="Your name" required htmlFor="ci-name" error={attempted ? nameError : ""}>
         <input id="ci-name" value={name} maxLength={120} autoComplete="name" onChange={(e) => setName(e.target.value)} />
       </Field>
       <label style={{ display: "flex", gap: 8, alignItems: "center", margin: "12px 0" }}>
@@ -59,12 +64,14 @@ function UploadForm({ token, balance, onDone }) {
   const [value, setValue] = useState(() => ({ file: null, amount: balance, paidAt: dateFromToday(), method: "bank_transfer", reference: "" }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [attempted, setAttempted] = useState(false);
 
   const send = async (e) => {
     e.preventDefault();
-    if (!value.file) return setError("Attach your payment receipt.");
-    if (!(Number(value.amount) > 0) || !value.paidAt) return setError("Enter the amount and the date you paid.");
-    if (Number(value.amount) > balance + 0.005) return setError(`Only ${money(balance)} is owing on this invoice.`);
+    setAttempted(true);
+    const problems = receiptProblems(value, { maxAmount: balance, fileRequired: true });
+    setError("");
+    if (problems.file || problems.amount || problems.paidAt) return undefined; // each is shown beside its box
     setBusy(true);
     try {
       return onDone(await submitPublicReceipt(token, { ...value, amount: Number(value.amount), reference: value.reference.trim() }));
@@ -77,7 +84,7 @@ function UploadForm({ token, balance, onDone }) {
   return (
     <form onSubmit={send}>
       <h2 style={HEADING}>2. Upload your payment receipt</h2>
-      <ReceiptFields value={value} onChange={setValue} fileRequired disabled={busy} />
+      <ReceiptFields value={value} onChange={setValue} fileRequired disabled={busy} maxAmount={balance} attempted={attempted} />
       {error ? (
         <Alert tone="danger" style={{ marginTop: 12 }}>
           {error}

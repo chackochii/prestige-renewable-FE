@@ -1,137 +1,113 @@
-// Task 1: the crew calendar for the next ten working days - internal crews first,
-// then external ones - and which crew will do the job. Free days are the ones
-// with no mark; the calendar is the unit's own, kept on the server.
+// Task 1: who does the job. The crew calendar is shown to look at only - the days
+// a crew is free are marked on the Crew availability page - and the coordinator
+// picks the crews for the job: one or several, internal and external alike.
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Alert from "@/components/Alert";
 import Field from "@/components/Field";
-import { isoDay, nextWorkingDays } from "@/features/construction/tasks/dates";
+import { crewIdsOf } from "@/helpers/crewTeam";
+import CalendarStatus from "@/features/construction/tasks/CalendarStatus";
+import { nextWorkingDays } from "@/features/construction/tasks/dates";
 import CrewGrid from "@/features/construction/CrewGrid";
 import { useCrewCalendar } from "@/hooks/useCrewCalendar";
 
+const DAYS_PER_PAGE = 10;
+const PAGES = 6; // twelve weeks
+const readOnly = () => {};
+
 export default function CrewAvailabilityTask({ t, setT, canEdit }) {
-  const { activeCrews, setDay, stateOf } = useCrewCalendar();
+  const calendar = useCrewCalendar();
+  const { activeCrews, stateOf, heldOf, refresh, crewsStatus, calendarStatus } = calendar;
+  const [page, setPage] = useState(0);
+  const days = useMemo(() => nextWorkingDays(DAYS_PER_PAGE * (page + 1)).slice(-DAYS_PER_PAGE), [page]);
   const internal = activeCrews.filter((c) => c.type === "internal");
   const external = activeCrews.filter((c) => c.type === "external");
-  const days = useMemo(() => nextWorkingDays(10), []);
-  const HALF = {
-    free: 1,
-    full: 0,
-    first: 0.5,
-    second: 0.5,
-    leave: 0,
-    unavailable: 0,
+  const ready = crewsStatus === "ready" && calendarStatus === "ready";
+
+  // Read again on opening: days may have changed on the crew availability page or another job.
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  // The crews picked; ticking or unticking changes the list, and the step is to be completed again.
+  const picked = crewIdsOf(t);
+  const toggle = (crew) => {
+    const next = picked.includes(crew.id) ? picked.filter((id) => id !== crew.id) : [...picked, crew.id];
+    const chosen = activeCrews.filter((c) => next.includes(c.id));
+    const first = (type) => chosen.find((c) => c.type === type);
+    setT({
+      crewIds: next,
+      // What older screens read: the first internal and the first external crew.
+      internal: first("internal") ? "yes" : next.length ? "no" : "",
+      crewId: first("internal")?.id ?? "",
+      crewName: chosen.filter((c) => c.type === "internal").map((c) => c.name).join(", "),
+      externalCrewId: first("external")?.id ?? "",
+      externalTeam: chosen.filter((c) => c.type === "external").map((c) => c.name).join(", "),
+      ...(next.length ? {} : { done: false, doneAt: undefined }),
+    });
   };
-  const freeDays = (c) =>
-    days.reduce((n, d) => n + HALF[stateOf(c.id, isoDay(d))], 0);
+  const gone = ready && picked.filter((id) => !activeCrews.some((c) => c.id === id));
 
   return (
     <div>
-      <h3 style={{ marginBottom: 8 }}>Internal crews</h3>
-      {internal.length === 0 ? (
-        <p className="lede">
-          No internal crews. Add them in the Control Centre (Crews).
-        </p>
+      {ready ? (
+        <>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+            <span className="row-meta">
+              View only. Crews mark the days they are free on the <Link to="/crew-availability">crew availability page</Link>.
+            </span>
+            <span style={{ display: "flex", gap: 6 }}>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>
+                <ChevronLeft size={14} /> Earlier
+              </button>
+              <button type="button" className="btn btn-sm btn-ghost" disabled={page === PAGES - 1} onClick={() => setPage(page + 1)}>
+                Later <ChevronRight size={14} />
+              </button>
+            </span>
+          </div>
+          {activeCrews.length ? (
+            <CrewGrid crews={[...internal, ...external]} days={days} stateOf={stateOf} setDay={readOnly} heldOf={heldOf} canEdit={false} grouped showFree />
+          ) : (
+            <p className="lede">No crews yet. Add them in the Control Centre (Crews).</p>
+          )}
+        </>
       ) : (
-        <CrewGrid
-          crews={internal}
-          days={days}
-          stateOf={stateOf}
-          setDay={setDay}
-          canEdit={canEdit}
-        />
+        <CalendarStatus calendar={calendar} />
       )}
-      <h3 style={{ margin: "20px 0 8px" }}>External crews</h3>
-      {external.length === 0 ? (
-        <p className="lede">No external crews. Add them in the Control Centre (Crews).</p>
-      ) : (
-        <CrewGrid crews={external} days={days} stateOf={stateOf} setDay={setDay} canEdit={canEdit} />
-      )}
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "8px 0" }}>
-        {external.map((c) => (
-          <span key={c.id} className="row-meta">
-            {c.name} · {freeDays(c)} days free
-          </span>
-        ))}
-      </div>
-      <p className="row-meta" style={{ marginTop: 8 }}>
-        Crews come from the Control Centre (Crews); edit days here or on the{" "}
-        <Link to="/crew-availability">crew availability page</Link>.
-      </p>
 
-      <h3 style={{ margin: "20px 0 8px" }}>
-        Is an internal installation crew available?
-      </h3>
-      <div
-        style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}
-      >
-        {internal.map((c) => (
-          <span key={c.id} className="row-meta">
-            {c.name} · {freeDays(c)} days free
-          </span>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-        {[
-          ["yes", "Yes, available"],
-          ["no", "No, use an external team"],
-        ].map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            disabled={!canEdit}
-            className={`btn ${t.internal === value ? "btn-primary" : "btn-ghost"}`}
-            onClick={() => setT({ internal: value })}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {t.internal === "yes" ? (
-        <Field label="Crew">
-          <select
-            disabled={!canEdit}
-            value={t.crewId || ""}
-            onChange={(e) => setT({ crewId: e.target.value ? Number(e.target.value) : "", crewName: internal.find((c) => String(c.id) === e.target.value)?.name || "" })}
-          >
-            <option value="">Choose a crew</option>
-            {internal.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+      <h3 style={{ margin: "20px 0 8px" }}>Which crews do this job?</h3>
+      <p className="row-meta" style={{ marginBottom: 8 }}>
+        Tick one crew, or several to work the job together. Booking them on the customer's days is the Lock crew &amp; date step.
+      </p>
+      {gone?.length ? <Alert tone="warning">A crew chosen before is no longer active. Untick it, or pick another.</Alert> : null}
+      {activeCrews.length === 0 ? (
+        <Field label="External team" hint="no crews in the Control Centre yet">
+          <input disabled={!canEdit} value={t.externalTeam || ""} onChange={(e) => setT({ externalTeam: e.target.value, ...(e.target.value.trim() ? {} : { done: false, doneAt: undefined }) })} />
         </Field>
-      ) : null}
-      {t.internal === "no" ? (
-        external.length ? (
-          <Field label="External crew">
-            <select
-              disabled={!canEdit}
-              value={t.externalCrewId || ""}
-              onChange={(e) => setT({ externalCrewId: e.target.value ? Number(e.target.value) : "", externalTeam: external.find((c) => String(c.id) === e.target.value)?.name || "" })}
-            >
-              <option value="">Choose an external crew</option>
-              {external.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        ) : (
-          <Field
-            label="External team"
-            hint="no external crews in the Control Centre yet"
-          >
-            <input
-              disabled={!canEdit}
-              value={t.externalTeam || ""}
-              onChange={(e) => setT({ externalTeam: e.target.value })}
-            />
-          </Field>
+      ) : (
+        [
+          ["Internal crews", internal],
+          ["External crews", external],
+        ].map(([heading, list]) =>
+          list.length ? (
+            <div key={heading} style={{ marginBottom: 10 }}>
+              <div className="row-title" style={{ marginBottom: 4 }}>
+                {heading}
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {list.map((c) => (
+                  <button key={c.id} type="button" disabled={!canEdit} aria-pressed={picked.includes(c.id)} className={`btn ${picked.includes(c.id) ? "btn-primary" : "btn-ghost"}`} onClick={() => toggle(c)}>
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null,
         )
-      ) : null}
+      )}
+      {picked.length ? <p className="row-meta">{picked.length} crew{picked.length === 1 ? "" : "s"} on this job.</p> : null}
     </div>
   );
 }

@@ -19,16 +19,20 @@ export const PERMISSIONS = {
 
   PROCUREMENT_READ: "procurement.read",
   PROCUREMENT_UPDATE: "procurement.update",
+  CONSTRUCTION_READ: "construction.read",
   CONSTRUCTION_UPDATE: "construction.update",
+  INVOICING_READ: "invoicing.read",
   INVOICING_CREATE: "invoicing.create",
   INVOICING_UPDATE: "invoicing.update",
   PROCUREMENT_APPROVE: "procurement.approve",
+  WARRANTY_UPDATE: "warranty.update",
 
   ADMIN_CREATE: "admin.create",
   ADMIN_READ: "admin.read",
   ADMIN_UPDATE: "admin.update",
   ADMIN_DELETE: "admin.delete",
   ADMIN_APPROVE: "admin.approve",
+  ADMIN_EXPORT: "admin.export", // Excel export of the unit's jobs (Control Centre → Export)
 
   DASHBOARDS_READ: "dashboards.read",
 

@@ -76,7 +76,7 @@ export default function CrewFormPanel({ tab, defs, opp, record, canEdit, job }) 
   const { hasPermission } = useAuth();
   const { activeCrews, editCrew } = useCrewCalendar();
   const state = record.tasks[FORM_KEY[tab.key]] || {};
-  const crewDefs = defs.filter((d) => d.key !== "green_deal_photos"); // the office checks Green Deal's photos
+  const crewDefs = defs.filter((d) => !["green_deal_photos", "share_docs"].includes(d.key)); // the office does these itself
   const [form, setForm] = useState({ crewId: "", crewName: null, phone: null, email: null }); // null = what the last send holds
   const [saveToCrew, setSaveToCrew] = useState(false);
   const [via, setVia] = useState(null); // "whatsapp" | "email" | "gmail" while confirming

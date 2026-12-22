@@ -34,7 +34,7 @@ import { advanceDeniedReason } from "@/helpers/stageAccess";
 import { estimationGateItems, quoteGateItems } from "@/helpers/stageTransition";
 import { fetchQuoteVersions, handOverToProposal, saveQuoteVersion } from "@/slices/leadsSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
-import UploadedQuoteModal from "./UploadedQuoteModal";
+import ExternalQuoteModal from "./ExternalQuoteModal";
 import { formatCurrency } from "@/utils/formatCurrency";
 
 const ESTIMATION_STAGE = 2;
@@ -166,7 +166,7 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
             disabled={!hasPermission(PERMISSIONS.ESTIMATION_UPDATE) || opp.lifecycle !== "Active"}
             title="Upload a finished quote PDF to send to the customer as it is"
           >
-            <FileUp size={14} /> Upload Quote
+            <FileUp size={14} /> Upload external quote
           </button>
         </div>
         {proposalVersions.length ? (
@@ -202,11 +202,12 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
         ) : null}
       </div>
       {uploading ? (
-        <UploadedQuoteModal
+        <ExternalQuoteModal
           opp={opp}
+          allowRows={false}
           defaultQuoteNumber={quote?.quoteNumber ?? ""}
           onClose={() => setUploading(false)}
-          onSaved={(version) => {
+          onSavedFile={(version) => {
             setUploading(false);
             setPicked(version.id);
             notify(`Quote uploaded as version ${versionOf(version) ?? ""}`.trim());

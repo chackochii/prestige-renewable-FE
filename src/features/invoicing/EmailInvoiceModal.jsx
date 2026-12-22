@@ -9,7 +9,7 @@ import Field from "@/components/Field";
 import Modal from "@/components/Modal";
 import { invoiceData, savePaymentDetails } from "@/features/invoicing/invoiceData";
 import { copyText } from "@/helpers/clipboard";
-import { invoiceEmailBody, invoiceEmailSubject } from "@/helpers/invoicing";
+import { emailProblem, invoiceEmailBody, invoiceEmailSubject } from "@/helpers/invoicing";
 import { gmailComposeUrl, mailtoUrl, navigateTab, openMailApp, openPendingTab } from "@/helpers/proposals";
 import { downloadTaxInvoicePdf } from "@/helpers/taxInvoicePdf";
 import { createInvoiceLink } from "@/services/api/invoicingApi";
@@ -37,6 +37,7 @@ export default function EmailInvoiceModal({ payment, job, unit, senderName, onCl
   const body = edited ?? (link ? invoiceEmailBody({ invoice, link, senderName }) : "Making the customer's link…");
   const message = { to: to.trim(), subject: invoiceEmailSubject(invoice), body };
   const ready = Boolean(link);
+  const toProblem = emailProblem(to);
 
   const changeDetails = (next) => {
     setDetails(next);
@@ -93,17 +94,17 @@ export default function EmailInvoiceModal({ payment, job, unit, senderName, onCl
           <button type="button" className="btn btn-ghost" onClick={copyLink} disabled={!ready}>
             <Copy size={14} /> {copied ? "Link copied" : "Copy link"}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={openGmail} disabled={!ready || !message.to}>
+          <button type="button" className="btn btn-ghost" onClick={openGmail} disabled={!ready || Boolean(toProblem)}>
             <Mail size={14} /> Open Gmail
           </button>
-          <button type="button" className="btn btn-primary" onClick={openApp} disabled={!ready || !message.to}>
+          <button type="button" className="btn btn-primary" onClick={openApp} disabled={!ready || Boolean(toProblem)}>
             <Mail size={14} /> Open email app
           </button>
         </>
       }
     >
       <div className="form-grid">
-        <Field className="span-2" label="To" required htmlFor="inv-to">
+        <Field className="span-2" label="To" required htmlFor="inv-to" error={toProblem}>
           <input id="inv-to" type="email" value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
         <Field className="span-2" label="How to pay" hint="bank name, BSB and account - shown on the invoice and the customer's form" htmlFor="inv-pay">

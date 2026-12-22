@@ -6,13 +6,15 @@ import { ExternalLink } from "lucide-react";
 import Alert from "@/components/Alert";
 import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
-import { PAYMENT_METHODS } from "@/helpers/invoicing";
+import { PAYMENT_METHODS, dateFromToday, receiptProblems } from "@/helpers/invoicing";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 
-export default function ReceiptFields({ value, onChange, fileRequired = false, showFile = true, disabled = false }) {
+/** `maxAmount`: what is still owing. `attempted`: the person has pressed send, so a missing file is pointed out too. */
+export default function ReceiptFields({ value, onChange, fileRequired = false, showFile = true, disabled = false, maxAmount = null, attempted = false }) {
   const [problem, setProblem] = useState("");
+  const problems = receiptProblems(value, { maxAmount, fileRequired: showFile && fileRequired });
   const set = (patch) => onChange({ ...value, ...patch });
 
   const pick = (file) => {
@@ -26,7 +28,7 @@ export default function ReceiptFields({ value, onChange, fileRequired = false, s
   return (
     <div className="form-grid">
       {showFile ? (
-        <Field className="span-2" label="Payment receipt" required={fileRequired} hint="PDF or photo, up to 10 MB" htmlFor="rc-file">
+        <Field className="span-2" label="Payment receipt" required={fileRequired} hint="PDF or photo, up to 10 MB" htmlFor="rc-file" error={attempted ? problems.file : ""}>
           <input id="rc-file" type="file" accept={TYPES.join(",")} disabled={disabled} onChange={(e) => pick(e.target.files?.[0])} />
           {value.file ? <div className="row-meta">Attached: {value.file.name}</div> : null}
         </Field>
@@ -36,11 +38,11 @@ export default function ReceiptFields({ value, onChange, fileRequired = false, s
           <Alert tone="danger">{problem}</Alert>
         </div>
       ) : null}
-      <Field label="Amount paid ($)" required htmlFor="rc-amount">
-        <NumberInput id="rc-amount" value={value.amount} onChange={(amount) => set({ amount })} min={0} step="0.01" disabled={disabled} />
+      <Field label="Amount paid ($)" required htmlFor="rc-amount" error={problems.amount}>
+        <NumberInput id="rc-amount" value={value.amount} onChange={(amount) => set({ amount })} min={0} max={maxAmount ?? undefined} step="0.01" disabled={disabled} />
       </Field>
-      <Field label="Date paid" required htmlFor="rc-date">
-        <input id="rc-date" type="date" value={value.paidAt} disabled={disabled} onChange={(e) => set({ paidAt: e.target.value })} />
+      <Field label="Date paid" required htmlFor="rc-date" error={problems.paidAt}>
+        <input id="rc-date" type="date" value={value.paidAt} max={dateFromToday(0)} disabled={disabled} onChange={(e) => set({ paidAt: e.target.value })} />
       </Field>
       <Field label="Paid by" htmlFor="rc-method">
         <select id="rc-method" value={value.method} disabled={disabled} onChange={(e) => set({ method: e.target.value })}>

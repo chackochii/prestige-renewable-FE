@@ -1,6 +1,9 @@
 // The construction stage's tasks, in order. `blocker(t, record)` returns why a
 // task cannot be marked complete yet ("" when it can); `t` is the task's own
 // data, `record` the whole site-works record (see useConstructionJob).
+import { isoDay } from "@/features/construction/tasks/dates";
+import { availabilityOf } from "@/helpers/customerDates";
+import { crewIdsOf } from "@/helpers/crewTeam";
 
 const allTicked = (items) => (t) => (items.every((i) => t.checked?.[i.key]) ? "" : "Tick every item first.");
 
@@ -39,31 +42,29 @@ export const CONSTRUCTION_TASKS = [
     key: "crew_availability",
     label: "Crew availability",
     title: "Crew availability",
-    description: "Check the internal crews first, then external teams.",
-    blocker: (t) => {
-      if (!t.internal) return "Say whether an internal crew is available.";
-      if (t.internal === "yes" && !t.crewId && !t.crewName) return "Pick the crew.";
-      if (t.internal === "no" && !t.externalCrewId && !t.externalTeam?.trim()) return "Pick the external crew.";
-      return "";
-    },
+    description: "See which crews are free and choose who does the job. Pick one crew or several.",
+    blocker: (t) => (crewIdsOf(t).length || t.externalTeam?.trim() ? "" : "Pick at least one crew."),
   },
   {
     key: "customer_slots",
-    label: "Customer slots",
-    title: "Customer slots",
-    description: "Offer the customer the dates the crew can do, then confirm the one they pick.",
-    blocker: (t) => (t.confirmedId && (t.slots || []).some((s) => s.id === t.confirmedId) ? "" : "Confirm the slot the customer picked."),
+    label: "Customer dates",
+    title: "Customer dates",
+    description: "The days the customer can do: tick them on the phone, or let the customer pick from a link.",
+    blocker: (t) => (availabilityOf(t).length ? "" : "Record at least one day the customer can do."),
   },
   {
     key: "lock_crew",
     label: "Lock crew & date",
     title: "Lock crew & date",
-    description: "Fix the install window and book the crew on the days.",
+    description: "Book the crew on the customer's days.",
     blocker: (t, r) => {
       if (!t.lockedAt) return "Lock the crew and dates first.";
       if (!r.installWindowStart || !r.installWindowEnd) return "Set the install start and end dates.";
       if (r.installWindowEnd < r.installWindowStart) return "The window ends before it starts.";
       if (r.crew.length === 0) return "Book at least one crew day.";
+      const canDo = new Set(availabilityOf(r.tasks.customer_slots).map((s) => s.date));
+      const today = isoDay(new Date());
+      if (r.crew.some((b) => b.date >= today && !canDo.has(b.date))) return "A booked day is not one the customer can do: update the booking.";
       return "";
     },
   },
@@ -137,6 +138,17 @@ export const CONSTRUCTION_TASKS = [
       return "";
     },
   },
+  {
+    key: "share_docs",
+    label: "Share documents",
+    title: "Share documents",
+    description: "Documents the client has to be given, sent as a secure download link.",
+    blocker: (t) => {
+      if (!t.ccew) return "Upload the CCEW.";
+      if (t.ccewShare?.fileId === Number(t.ccew.id)) return "";
+      return t.ccewShare ? "The CCEW has changed: share it with the client again." : "Share the CCEW with the client.";
+    },
+  },
 ];
 
 // Photos: each of these four tasks needs PHOTOS_PER_TASK photos before it can be
@@ -168,11 +180,11 @@ greenDeal.blocker = (t, r) => {
  * together. The tasks keep their own record keys, so nothing saved is lost.
  */
 export const CONSTRUCTION_TABS = [
-  { key: "scheduling", label: "Crew & dates", title: "Crew and dates", description: "Find a crew, agree a date with the customer and lock it in.", tasks: ["crew_availability", "customer_slots", "lock_crew"] },
+  { key: "scheduling", label: "Crew & dates", title: "Crew and dates", description: "Find a crew, record the days the customer can do and book the crew on them.", tasks: ["crew_availability", "customer_slots", "lock_crew"] },
   { key: "prestart", label: "Pre-start", title: "Before leaving for site", description: "Job pack, bill of quantities, tools and safety paperwork.", tasks: ["job_details", "boq_signoff", "tools", "swms"] },
   { key: "onsite", label: "Install & commission", title: "Install and commission", description: "The work on site, from the first panel to a clean driveway.", tasks: ["installation", "labelling", "commissioning", "green_deal_photos", "cleanup"] },
   { key: "extras", label: "Extra materials", title: "Extra materials", description: "Anything used beyond the accepted quote.", tasks: ["extra_materials"] },
-  { key: "warranty", label: "Warranty & handover", title: "Warranty and handover", description: "Serial numbers and warranties, then the handover pack to the client.", tasks: ["serials", "handover"] },
+  { key: "warranty", label: "Warranty & handover", title: "Warranty and handover", description: "Serial numbers and warranties, then the handover pack to the client.", tasks: ["serials", "handover", "share_docs"] },
 ];
 
 /** A tab's state from its tasks: done once all are, otherwise the first open tab is "now". */

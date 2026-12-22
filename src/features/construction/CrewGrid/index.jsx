@@ -1,7 +1,8 @@
 // The crew day grid, shared by the Crew availability page and a job's crew task.
 //
-// Pick a brush (full day, first half, second half, leave, not available, clear)
-// and click or drag across days to paint it. Painting a day that already holds
+// Mark the days a crew is FREE: pick a brush (free all day, free morning, free
+// afternoon, leave, not available, clear) and click or drag across days to paint it.
+// A day with no mark has not been said to be free, so it is not offered for a job. Painting a day that already holds
 // the brush clears it, so a mistaken click is one click to undo. A day heading
 // paints that day for every crew (a public holiday, say). Keyboard: Tab to a
 // day and press Enter or Space.
@@ -11,29 +12,29 @@ import { CalendarOff } from "lucide-react";
 import { isoDay } from "@/features/construction/tasks/dates";
 
 const BRUSHES = [
-  { key: "full", label: "Full day" },
-  { key: "first", label: "First half" },
-  { key: "second", label: "Second half" },
+  { key: "full", label: "Free all day" },
+  { key: "first", label: "Free morning" },
+  { key: "second", label: "Free afternoon" },
   { key: "leave", label: "Leave" },
   { key: "unavailable", label: "Not available" },
-  { key: "free", label: "Clear" },
+  { key: "none", label: "Clear" },
 ];
 const LONG = {
-  free: "Free",
-  full: "Full day",
-  first: "First half",
-  second: "Second half",
+  none: "Not marked",
+  full: "Free all day",
+  first: "Free in the morning",
+  second: "Free in the afternoon",
   leave: "On leave",
   unavailable: "Not available",
 };
 
-const TAKEN = "color-mix(in srgb, var(--brand) 55%, transparent)";
+const FREE = "color-mix(in srgb, var(--success) 50%, transparent)";
 const AWAY = "color-mix(in srgb, var(--muted) 38%, transparent)";
 const FILL = {
-  free: "transparent",
-  full: TAKEN,
-  first: `linear-gradient(to right, ${TAKEN} 50%, transparent 50%)`,
-  second: `linear-gradient(to right, transparent 50%, ${TAKEN} 50%)`,
+  none: "transparent",
+  full: FREE,
+  first: `linear-gradient(to right, ${FREE} 50%, transparent 50%)`,
+  second: `linear-gradient(to right, transparent 50%, ${FREE} 50%)`,
   leave: `repeating-linear-gradient(135deg, ${AWAY} 0 4px, transparent 4px 8px)`,
   unavailable: AWAY,
 };
@@ -60,12 +61,14 @@ function Swatch({ state, size = 22 }) {
 /**
  * crews: [{ id, name, type, members }] in the order to show (headings are added
  * when `grouped`). days: Date[]. stateOf(crewId, iso) → state. setDay(crewId, iso, state).
+ * heldOf(crewId, iso) → [{ id, number, part }] the jobs a crew is booked on, marked on the day.
  */
 export default function CrewGrid({
   crews,
   days,
   stateOf,
   setDay,
+  heldOf = null,
   canEdit,
   grouped = false,
   showFree = false,
@@ -87,12 +90,12 @@ export default function CrewGrid({
   }, []);
 
   const start = (crewId, day) => {
-    painting.current = stateOf(crewId, day) === brush ? "free" : brush;
+    painting.current = stateOf(crewId, day) === brush ? "none" : brush;
     setDay(crewId, day, painting.current);
   };
   const columnPaint = (day) => {
     const all = crews.every((c) => stateOf(c.id, day) === brush);
-    crews.forEach((c) => setDay(c.id, day, all ? "free" : brush));
+    crews.forEach((c) => setDay(c.id, day, all ? "none" : brush));
   };
 
   const rows = grouped
@@ -101,10 +104,10 @@ export default function CrewGrid({
         return group.length ? [{ heading: type }, ...group] : [];
       })
     : crews;
-  // Whole free days count 1, a free half 0.5; leave and not available count 0.
+  // A day marked free all day counts 1, a free half 0.5; leave, not available and unmarked days count 0.
   const AVAILABLE = {
-    free: 1,
-    full: 0,
+    none: 0,
+    full: 1,
     first: 0.5,
     second: 0.5,
     leave: 0,
@@ -113,7 +116,7 @@ export default function CrewGrid({
   const availableDays = (crewId) =>
     days.reduce((n, d) => n + AVAILABLE[stateOf(crewId, isoDay(d))], 0);
   const freeOn = (day) =>
-    crews.filter((c) => stateOf(c.id, day) === "free").length;
+    crews.filter((c) => AVAILABLE[stateOf(c.id, day)] > 0).length;
   const cellSize = { width: 44, height: 34 };
 
   return (
@@ -169,10 +172,15 @@ export default function CrewGrid({
           ))}
         </div>
       )}
+      {heldOf ? (
+        <p className="row-meta" style={{ marginBottom: 6 }}>
+          A dot marks a day the crew is booked on for a job.
+        </p>
+      ) : null}
       {canEdit ? (
         <p className="row-meta" style={{ marginBottom: 10 }}>
-          Click or drag across days to paint. Paint a day again to clear it.
-          Click a date to paint it for every crew.
+          Mark the days a crew is free: click or drag across days to paint. Paint a day again to clear it.
+          Click a date to paint it for every crew. Days with no mark are not offered for jobs.
         </p>
       ) : null}
 
@@ -290,7 +298,7 @@ export default function CrewGrid({
                       fontWeight: 600,
                     }}
                   >
-                    Available
+                    Free days
                   </span>
                 </th>
               ) : null}
@@ -335,7 +343,9 @@ export default function CrewGrid({
                     const day = isoDay(d);
                     const state = stateOf(c.id, day);
                     const weekend = d.getDay() === 0 || d.getDay() === 6;
-                    const label = `${c.name}, ${d.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}: ${LONG[state]}`;
+                    const jobs = heldOf ? heldOf(c.id, day) : [];
+                    const booked = jobs.length ? `. Booked: ${jobs.map((b) => `${b.number || "a job"} (${b.part === "full" ? "all day" : b.part === "first" ? "morning" : "afternoon"})`).join(", ")}` : "";
+                    const label = `${c.name}, ${d.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}: ${LONG[state]}${booked}`;
                     return (
                       <td
                         key={day}
@@ -377,6 +387,11 @@ export default function CrewGrid({
                         >
                           {state === "unavailable" ? (
                             <CalendarOff size={14} aria-hidden="true" />
+                          ) : jobs.length ? (
+                            <span
+                              aria-hidden="true"
+                              style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--ink)" }}
+                            />
                           ) : null}
                         </button>
                       </td>
@@ -403,7 +418,7 @@ export default function CrewGrid({
                     padding: "10px 12px 0 0",
                   }}
                 >
-                  <strong>Crews available</strong>
+                  <strong>Crews free</strong>
                 </td>
                 {days.map((d) => (
                   <td

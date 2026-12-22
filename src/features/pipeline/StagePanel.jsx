@@ -1,4 +1,4 @@
-// Stage work for stages 2–9. Shows what the business unit has configured for
+// Stage work for the stages without a panel of their own. Shows what the business unit has configured for
 // the stage and the record's own fields where the API stores them; the
 // per-stage workflows (estimates, proposals, approvals, purchase orders, site
 // sub-stages) light up here once their services are connected.
@@ -9,7 +9,6 @@ import {
   Handshake,
   HardHat,
   PackageSearch,
-  ShieldCheck,
   SquareCheckBig,
 } from "lucide-react";
 import Badge from "@/components/Badge";
@@ -26,7 +25,6 @@ const ICONS = {
   5: SquareCheckBig,
   6: PackageSearch,
   7: HardHat,
-  9: ShieldCheck,
 };
 
 function Row({ label, value }) {
@@ -94,13 +92,6 @@ function StageFacts({ stageId, opp, unit }) {
         </>
       );
     }
-    case 9:
-      return (
-        <>
-          <Row label="Warranty contact" value={opp.closureWarrantyContact} />
-          <Row label="Installed equipment" value={opp.systemSummary} />
-        </>
-      );
     default:
       return null;
   }

@@ -9,7 +9,7 @@ import Badge from "@/components/Badge";
 import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
 import { PhotoThumb } from "@/features/construction/TaskPhotos";
-import { money, sumAmounts } from "@/helpers/invoicing";
+import { money, round2, sumAmounts } from "@/helpers/invoicing";
 import { getConstruction } from "@/services/api/constructionApi";
 import { fetchDocumentBlob } from "@/services/api/leadsApi";
 
@@ -56,12 +56,13 @@ export default function FinalExtras({ jobId, value, onChange, disabled }) {
 
   const reprice = (v, next) => {
     setPrices((all) => ({ ...all, [v.id]: next }));
-    if (lineOf(v.description)) onChange(value.map((e) => (e.description === v.description ? { ...e, amount: Number(next) || 0 } : e)));
+    // A charged line always has a price: clearing the price takes the line off the invoice.
+    if (lineOf(v.description)) onChange(Number(next) >= 0.01 ? value.map((e) => (e.description === v.description ? { ...e, amount: round2(next) } : e)) : value.filter((e) => e.description !== v.description));
   };
 
   const addLine = () => {
     const text = description.replace(/\s+/g, " ").trim();
-    if (!text || !(Number(amount) > 0)) return;
+    if (!text || !(Number(amount) >= 0.01)) return;
     if (lineOf(text)) return setError(`"${text}" is already on the invoice.`);
     setError("");
     onChange([...value, { description: text, amount: Number(amount) }]);
@@ -99,14 +100,14 @@ export default function FinalExtras({ jobId, value, onChange, disabled }) {
                 type="checkbox"
                 aria-label={`Charge ${v.description}`}
                 checked={Boolean(lineOf(v.description))}
-                disabled={disabled || (!lineOf(v.description) && !(Number(price) > 0))}
+                disabled={disabled || (!lineOf(v.description) && !(Number(price) >= 0.01))}
                 onChange={(e) => toggle(v, e.target.checked)}
               />
               <div style={{ flex: 1, minWidth: 180 }}>
                 <div className="row-title">{v.description}</div>
                 <div className="row-meta">
                   <Badge tone={VARIATION_TONE[v.status] || "neutral"}>{v.status}</Badge> {v.source === "crew" ? `From the crew${v.by ? ` (${v.by})` : ""}` : ""}
-                  {!(Number(price) > 0) ? " Enter a price to charge it." : ""}
+                  {!(Number(price) >= 0.01) ? " Enter a price to charge it." : ""}
                 </div>
               </div>
               <div className="field" style={{ width: 140, margin: 0 }}>
@@ -154,7 +155,7 @@ export default function FinalExtras({ jobId, value, onChange, disabled }) {
           <NumberInput id="extra-amount" value={amount} onChange={setAmount} min={0} step="0.01" disabled={disabled} />
         </Field>
         <div>
-          <button type="button" className="btn btn-ghost" disabled={disabled || !description.trim() || !(Number(amount) > 0)} onClick={addLine}>
+          <button type="button" className="btn btn-ghost" disabled={disabled || !description.trim() || !(Number(amount) >= 0.01)} onClick={addLine}>
             <Plus size={14} /> Add line
           </button>
         </div>

@@ -107,7 +107,13 @@ export function rebalance(plan, rows, key, percent) {
   return next.map((m) => (m.key === balancer.key ? { ...m, percent: Math.max(0, round2(100 - others)) } : m));
 }
 
-export const invoiceNumberFor = (job, payments) => `INV-${job.number}-${payments.length + 1}`;
+/** The next invoice number of a job: INV-<job>-<n>, skipping any number the job's invoices already carry. */
+export const invoiceNumberFor = (job, payments) => {
+  const used = new Set(payments.map((p) => String(p.invoiceNumber || "").toLowerCase()));
+  let n = payments.length + 1;
+  while (used.has(`inv-${job.number}-${n}`.toLowerCase())) n += 1;
+  return `INV-${job.number}-${n}`;
+};
 
 /** yyyy-mm-dd, `days` from today on this computer's calendar. */
 export function dateFromToday(days = 0) {
@@ -150,4 +156,99 @@ export function invoiceEmailBody({ invoice, link, senderName }) {
   ]
     .filter((line, i, all) => !(line === "" && all[i - 1] === ""))
     .join("\n");
+}
+
+// ---- Checks ------------------------------------------------------------------------------------------
+// The same rules the server applies, so a mistake is shown beside the box before anything is sent. Each
+// returns the words to show, or "" when it is fine. The server still has the last word.
+
+export const MAX_STAGES = 12;
+
+const realDay = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+
+/** An email address, or several split by commas or semicolons. */
+export function emailProblem(value) {
+  const list = String(value ?? "")
+    .split(/[;,]/)
+    .map((a) => a.trim())
+    .filter(Boolean);
+  if (!list.length) return "Enter the customer's email address.";
+  const bad = list.find((a) => !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(a));
+  return bad ? `"${bad}" is not an email address.` : "";
+}
+
+/** A due date: a real day, not before today (unless it is the one the invoice already has) and not years away. */
+export function dueDateProblem(value, current = "") {
+  if (!value) return "Choose the date the invoice is due.";
+  if (!realDay(value)) return "Choose a real date.";
+  if (value === current) return "";
+  const today = dateFromToday(0);
+  if (value < today) return "The due date cannot be before today.";
+  if (daysBetween(today, value) > 365) return "That is more than a year away. Check the year.";
+  return "";
+}
+
+/** The customer's name on the accept form. */
+export function nameProblem(name) {
+  const text = String(name ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "Enter your name to accept the invoice.";
+  if (text.length < 2 || !/\p{L}/u.test(text)) return "Enter your full name.";
+  return "";
+}
+
+/** A stage's name: given, and not another stage's. */
+export function stageNameProblem(label, plan, key) {
+  const text = String(label ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "Give the stage a name.";
+  if (plan.some((m) => m.key !== key && String(m.label).trim().toLowerCase() === text.toLowerCase())) return `Another stage is already called "${text}".`;
+  return "";
+}
+
+/**
+ * The receipt fields: { amount?, paidAt?, file? }. `maxAmount` is what is still owing; the date cannot be ahead
+ * of today. The file only counts when `fileRequired`.
+ */
+export function receiptProblems({ amount, paidAt, file }, { maxAmount = null, fileRequired = false } = {}) {
+  const problems = {};
+  const n = Number(amount);
+  if (amount === "" || amount == null) problems.amount = "Enter the amount paid.";
+  else if (!(n >= 0.01)) problems.amount = "The amount must be more than $0.";
+  else if (maxAmount !== null && n > maxAmount + 0.005) problems.amount = `Only ${money(maxAmount)} is owing on this invoice.`;
+  if (!paidAt) problems.paidAt = "Enter the date paid.";
+  else if (!realDay(paidAt)) problems.paidAt = "Enter a real date.";
+  else if (paidAt > dateFromToday(0)) problems.paidAt = "The date paid cannot be in the future.";
+  if (fileRequired && !file) problems.file = "Attach your payment receipt.";
+  return problems;
+}
+
+/**
+ * Why a share typed on a stage not yet raised cannot be kept, or "". Mirrors the server: between 0 and 100; an
+ * open stage cannot take more than is left once what is invoiced is taken off; and the last other open stage,
+ * which takes up the difference, must not be left with nothing.
+ */
+export function shareProblem(rows, key, typed) {
+  if (typed === "" || typed == null || !Number.isFinite(Number(typed))) return "Enter a share between 0% and 100%.";
+  const percent = round2(typed);
+  if (percent < 0 || percent > 100) return "A share is between 0% and 100%.";
+  const left = Math.max(0, round2(100 - rows.reduce((sum, r) => sum + (r.payment ? r.percent : 0), 0)));
+  const open = rows.filter((r) => !r.payment);
+  const balancer = [...open].reverse().find((r) => r.key !== key);
+  let remaining = left;
+  let kept = percent;
+  for (const row of open) {
+    if (row === balancer) continue;
+    const take = Math.min(row.key === key ? percent : row.percent, remaining);
+    if (row.key === key) kept = take;
+    remaining = round2(remaining - take);
+  }
+  const label = rows.find((r) => r.key === key)?.label ?? "this stage";
+  if (Math.abs(kept - percent) > 0.005) return `Only ${kept}% is left to invoice for ${label}. Lower another stage's share first.`;
+  if (balancer && left > 0 && remaining <= 0) return `Nothing would be left for ${balancer.label}. Lower another stage's share.`;
+  if (!balancer && left > 0 && Math.abs(percent - left) > 0.02) return `The last stage has to take what is left: ${left}%.`;
+  return "";
 }

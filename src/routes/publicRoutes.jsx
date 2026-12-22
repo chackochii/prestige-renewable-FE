@@ -10,8 +10,11 @@ import SiteVisitPage from "@/pages/public/SiteVisitPage";
 import ProposalPage from "@/pages/public/ProposalPage";
 import PurchaseOrderPage from "@/pages/public/PurchaseOrderPage";
 import CrewFormPage from "@/pages/public/CrewFormPage";
+import ClientDocumentPage from "@/pages/public/ClientDocumentPage";
+import FeedbackPage from "@/pages/public/FeedbackPage";
 import CrewPreStartPage from "@/pages/public/CrewPreStartPage";
 import CustomerInvoicePage from "@/pages/public/CustomerInvoicePage";
+import CustomerDatesPage from "@/pages/public/CustomerDatesPage";
 import RouteErrorPage from "@/pages/public/RouteErrorPage";
 import { RedirectIfAuthenticated } from "./routeGuards";
 
@@ -42,8 +45,14 @@ export const publicRoutes = [
       { path: "/crew-pre-start/:token", element: <CrewPreStartPage /> },
       // A crew's Install & commission form, from the link in the WhatsApp message or email the office sent.
       { path: "/crew-form/:token", element: <CrewFormPage /> },
+      // A document shared with a client (the CCEW), from the link in the message the office sent.
+      { path: "/client-documents/:token", element: <ClientDocumentPage /> },
+      // The client's feedback form, sent from the Close stage.
+      { path: "/feedback/:token", element: <FeedbackPage /> },
       // A customer's invoice: accept it and upload the payment receipt.
       { path: "/customer-invoice/:token", element: <CustomerInvoicePage /> },
+      // The customer picks the days they can do for the install.
+      { path: "/customer-dates/:token", element: <CustomerDatesPage /> },
     ],
   },
 ];

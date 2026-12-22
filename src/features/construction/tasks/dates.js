@@ -12,3 +12,6 @@ export function nextWorkingDays(count) {
   }
   return out;
 }
+
+/** "Thu 7 Jan" (add { year: "numeric" } for the year). */
+export const dayLabel = (iso, options = {}) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-AU", { weekday: "short", day: "numeric", month: "short", ...options }).replace(",", "");

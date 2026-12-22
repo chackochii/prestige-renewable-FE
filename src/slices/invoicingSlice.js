@@ -2,7 +2,7 @@
 // customer has sent in) and the accepted jobs they are billed on.
 
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
-import { addReceipt, createPayment, listPayments, reviewReceipt, updatePayment } from "@/services/api/invoicingApi";
+import { addReceipt, createPayment, getInvoicePlan, listPayments, reviewReceipt, saveInvoicePlan, updatePayment } from "@/services/api/invoicingApi";
 import { listOpportunities } from "@/services/api/leadsApi";
 
 // A job can be invoiced once the customer has accepted the proposal, which moves it to Approvals.
@@ -40,6 +40,9 @@ export const checkReceipt = thunk("invoicing/check", ({ id, body }) => reviewRec
 export const raiseInvoice = thunk("invoicing/raise", createPayment);
 export const changeInvoice = thunk("invoicing/change", ({ id, body }) => updatePayment(id, body));
 export const recordPayment = thunk("invoicing/receipt", ({ id, body }) => addReceipt(id, body));
+// A job's invoice plan lives on the server, which keeps the stages still to be invoiced balanced to 100%.
+export const fetchPlan = thunk("invoicing/plan", (opportunityId) => getInvoicePlan(opportunityId));
+export const savePlan = thunk("invoicing/savePlan", ({ opportunityId, body }) => saveInvoicePlan(opportunityId, body));
 
 const upsert = (state, payment) => {
   const i = state.payments.findIndex((p) => p.id === payment.id);
@@ -49,13 +52,13 @@ const upsert = (state, payment) => {
 
 const invoicingSlice = createSlice({
   name: "invoicing",
-  initialState: { unitId: null, payments: [], jobs: [], status: "idle", error: null, requestId: null },
+  initialState: { unitId: null, payments: [], jobs: [], plans: {}, status: "idle", error: null, requestId: null },
   reducers: {},
   extraReducers: (builder) => {
     builder
       .addCase(fetchInvoicing.pending, (state, { meta }) => {
         // Another unit's rows must not show while this one loads.
-        if (state.unitId !== meta.arg) Object.assign(state, { payments: [], jobs: [] });
+        if (state.unitId !== meta.arg) Object.assign(state, { payments: [], jobs: [], plans: {} });
         Object.assign(state, { unitId: meta.arg, status: "loading", error: null, requestId: meta.requestId });
       })
       .addCase(fetchInvoicing.fulfilled, (state, { payload, meta }) => {
@@ -70,7 +73,13 @@ const invoicingSlice = createSlice({
       .addCase(checkReceipt.fulfilled, (state, { payload }) => upsert(state, payload))
       .addCase(raiseInvoice.fulfilled, (state, { payload }) => upsert(state, payload))
       .addCase(changeInvoice.fulfilled, (state, { payload }) => upsert(state, payload))
-      .addCase(recordPayment.fulfilled, (state, { payload }) => upsert(state, payload));
+      .addCase(recordPayment.fulfilled, (state, { payload }) => upsert(state, payload))
+      .addCase(fetchPlan.fulfilled, (state, { payload }) => {
+        state.plans[payload.opportunityId] = payload;
+      })
+      .addCase(savePlan.fulfilled, (state, { payload }) => {
+        state.plans[payload.opportunityId] = payload;
+      });
   },
 });
 

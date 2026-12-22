@@ -1,10 +1,23 @@
 // Small helpers for messages sent to a crew by WhatsApp or email.
 
-/** An Australian mobile like 0412 345 678 → 61412345678, as wa.me wants it. */
+/**
+ * The number as wa.me wants it (country code first, digits only), or "" when
+ * that cannot be known. The business is Australian, so 0412 345 678 gets +61;
+ * any other number has to say its own country code (+91 98765 43210).
+ * prestige-renewable-BE/utils/whatsapp.js follows the same rule.
+ */
 export const whatsappNumber = (phone) => {
-  const digits = String(phone || "").replace(/\D/g, "");
-  if (!digits) return "";
-  return digits.startsWith("0") ? `61${digits.slice(1)}` : digits;
+  const text = String(phone ?? "").trim();
+  if (!/^\+?[\d\s().-]+$/.test(text)) return "";
+  const digits = text.replace(/\D/g, "");
+  let full = "";
+  if (text.startsWith("+")) full = digits;
+  else if (digits.startsWith("00")) full = digits.slice(2);
+  else if (digits.startsWith("0")) full = digits.length === 10 ? `61${digits.slice(1)}` : "";
+  else if (digits.startsWith("61")) full = digits;
+  else if (digits.length === 9 && digits.startsWith("4")) full = `61${digits}`;
+  else if (digits.length >= 11) full = digits; // long enough to carry its country code
+  return full.length >= 9 && full.length <= 15 ? full : "";
 };
 
 export const whatsappUrl = (phone, text) => `https://wa.me/${whatsappNumber(phone)}?text=${encodeURIComponent(text)}`;

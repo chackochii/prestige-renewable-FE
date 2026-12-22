@@ -1,28 +1,33 @@
-// Upload an external quote — opened from the Quote Builder on a draft.
+// Upload an external quote - a quote the customer's job received from outside.
 //
-// Three steps, nothing saved until the last:
-//   1. Upload the other party's quote as a PDF (a digitally created one — the
-//      server reads its text, no AI). The PDF is filed on the job's documents.
-//   2. Review what was read: every row of its table with the quantity and
-//      price it printed. The user matches each row to a product from the
-//      price list (a likely match is suggested, never assumed), corrects any
-//      figure the reading got wrong, and leaves out rows that do not belong.
-//      The rows' total is checked against the PDF's own subtotal.
-//      If the PDF cannot be read (no table, a scan…) the review opens empty with
-//      the reason, and the user types the rows in by hand; rows can also be
-//      added to a successful reading. The PDF stays filed either way.
-//   3. "Approve" puts the matched rows on the draft at the PDF's prices; they
-//      are edited like any other line, and generating the quote stays a
-//      separate step.
+// The PDF is filed on the job's documents first, then read (no AI - its own
+// text). What happens next depends on what could be read:
+//   * Items found: the user can match each row to a product from the price
+//     list (a likely match is suggested, never assumed), correct any figure,
+//     leave out rows, and "Approve" - the rows go on the draft at the PDF's
+//     prices, to be edited like any other line. Or "use the PDF as it is".
+//   * Nothing readable (a scan, no table, damaged, too big) - or the caller
+//     only wants the file (`allowRows` false, e.g. at the proposal stage): the
+//     PDF is used as the quote itself. The user checks its total (read from
+//     the PDF when it could be) and saves it as the next quote version; it is
+//     then sent to the customer exactly as it is. No price list is involved.
+// A failed reading never blocks the upload.
+//
+// Props: opp, quote (the draft, or null), allowRows (false: file only),
+// blockedReason (why rows are off), startsNewDraft (the quote is locked: rows
+// go on a new draft), prepareRows() -> Promise<boolean> (make the draft just
+// before rows are added), defaultQuoteNumber, onSavedFile(version),
+// onApplied({ items }), onClose.
 
 import { useMemo, useRef, useState } from "react";
 import { ArrowLeft, FileUp, Plus, Trash2, Upload } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
+import Field from "@/components/Field";
 import Modal from "@/components/Modal";
 import NumberInput from "@/components/NumberInput";
 import SearchSelect from "@/components/SearchSelect";
-import { applyExternalQuote, readExternalQuote, uploadOpportunityAttachment } from "@/slices/leadsSlice";
+import { applyExternalQuote, readExternalQuote, saveUploadedQuoteVersion, uploadOpportunityAttachment } from "@/slices/leadsSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { formatCurrency } from "@/utils/formatCurrency";
 
@@ -41,18 +46,33 @@ const CHECK_LABEL = {
   mismatch: { tone: "warning", text: "Check", title: "Quantity × price does not match the amount printed on the PDF" },
 };
 
-export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
+export default function ExternalQuoteModal({
+  opp,
+  quote = null,
+  allowRows = true,
+  blockedReason = "",
+  startsNewDraft = false,
+  prepareRows,
+  defaultQuoteNumber = "",
+  onSavedFile,
+  onApplied,
+  onClose,
+}) {
   const dispatch = useAppDispatch();
   const catalog = useAppSelector((s) => s.priceList.items);
   const inputRef = useRef(null);
-  const [busy, setBusy] = useState(null); // "upload" | "read" | "apply"
+  const [busy, setBusy] = useState(null); // "upload" | "read" | "apply" | "save"
+  const [view, setView] = useState("pick"); // "pick" the PDF | "rows" to match | "file" used as it is
+  const [total, setTotal] = useState(""); // the file's total incl. GST, as typed
+  const [totalRead, setTotalRead] = useState(false); // ...and whether it was read from the PDF
+  const [quoteNumber, setQuoteNumber] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState(null); // what the server read
   const [rows, setRows] = useState([]); // the user's working copy of each row
   const [includesGst, setIncludesGst] = useState(false);
   const [mode, setMode] = useState("replace");
-  const existingLines = quote.items.length;
-  const gstRate = Number(quote.gstRatePct) || 0;
+  const existingLines = quote?.items?.length ?? 0;
+  const gstRate = quote ? Number(quote.gstRatePct) || 0 : 10;
 
   const options = useMemo(
     () =>
@@ -73,6 +93,10 @@ export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
       setError("Upload the quote as a PDF.");
       return;
     }
+    if (file.size === 0) {
+      setError("That file is empty - choose the PDF again.");
+      return;
+    }
     setBusy("upload");
     setError("");
     let uploaded;
@@ -84,35 +108,39 @@ export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
       return;
     }
     setBusy("read");
+    let read;
     try {
-      const read = await dispatch(readExternalQuote({ id: opp.id, body: { documentId: uploaded.id } })).unwrap();
-      setResult(read);
-      setIncludesGst(read.pricesIncludeGst === true);
-      setRows(
-        read.lines.map((line) => ({
-          index: line.index,
-          include: true,
-          product: line.suggestion ? optionValue(line.suggestion.itemKey, line.suggestion.brand) : "",
-          suggested: Boolean(line.suggestion),
-          quantity: line.quantity ?? "",
-          unitPrice: line.unitPrice ?? "",
-          discountPct: line.discountPct || 0,
-        })),
-      );
+      read = await dispatch(readExternalQuote({ id: opp.id, body: { documentId: uploaded.id, lenient: true } })).unwrap();
     } catch (err) {
-      // The PDF is filed but could not be read: let the user enter the rows themselves.
-      setResult({
+      // The PDF is filed but the reading itself failed: it can still be used as it is.
+      read = {
         document: { id: uploaded.id, filename: uploaded.name || file.name },
+        readable: false,
         meta: {},
         lines: [],
         totals: null,
-        warnings: [`${errText(err, "Could not read the PDF.")} The file is saved on the job - add the rows below by hand.`],
-      });
-      setIncludesGst(false);
-      setRows([blankRow(0)]);
-    } finally {
-      setBusy(null);
+        grandTotal: null,
+        warnings: [errText(err, "Could not read the PDF.")],
+      };
     }
+    setResult(read);
+    setIncludesGst(read.pricesIncludeGst === true);
+    setTotal(read.grandTotal ? String(read.grandTotal) : "");
+    setTotalRead(Boolean(read.grandTotal));
+    setQuoteNumber(read.meta?.quoteNumber || "");
+    setRows(
+      read.lines.map((line) => ({
+        index: line.index,
+        include: true,
+        product: line.suggestion ? optionValue(line.suggestion.itemKey, line.suggestion.brand) : "",
+        suggested: Boolean(line.suggestion),
+        quantity: line.quantity ?? "",
+        unitPrice: line.unitPrice ?? "",
+        discountPct: line.discountPct || 0,
+      })),
+    );
+    setView(read.readable && allowRows ? "rows" : "file");
+    setBusy(null);
   };
 
   const addRow = () => setRows((list) => [...list, blankRow(list.reduce((max, r) => Math.max(max, r.index), -1) + 1)]);
@@ -134,6 +162,11 @@ export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
     setBusy("apply");
     setError("");
     try {
+      // A locked quote starts a new draft, a job with no quote gets one - only now, when the rows are approved.
+      if (prepareRows && !(await prepareRows())) {
+        setBusy(null);
+        return;
+      }
       await dispatch(
         applyExternalQuote({
           id: opp.id,
@@ -156,12 +189,33 @@ export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
     }
   };
 
-  const reviewing = Boolean(result);
+  const reviewing = view !== "pick";
   const back = () => {
     setResult(null);
     setRows([]);
+    setView("pick");
     setError("");
   };
+  const byHand = () => {
+    setRows([blankRow(0)]);
+    setView("rows");
+    setError("");
+  };
+
+  const saveFile = async () => {
+    setBusy("save");
+    setError("");
+    try {
+      const version = await dispatch(
+        saveUploadedQuoteVersion({ id: opp.id, body: { documentId: result.document.id, grandTotal: Number(total), quoteNumber: quoteNumber.trim() || undefined } }),
+      ).unwrap();
+      onSavedFile?.(version);
+    } catch (err) {
+      setError(errText(err, "Could not save the quote."));
+      setBusy(null);
+    }
+  };
+  const fileReady = Number(total) > 0 && busy === null;
 
   return (
     <Modal
@@ -171,16 +225,38 @@ export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
         </span>
       }
       className="document"
-      confirmClose={reviewing && busy !== "apply"}
-      onClose={onClose}
+      confirmClose={reviewing && busy !== "apply" && busy !== "save"}
+      onClose={busy === "apply" || busy === "save" ? () => {} : onClose}
       actions={
-        reviewing ? (
+        view === "rows" ? (
           <>
             <button type="button" className="btn btn-ghost" onClick={back} disabled={busy !== null}>
               <ArrowLeft size={14} /> Another PDF
             </button>
+            <button type="button" className="btn btn-ghost" onClick={() => setView("file")} disabled={busy !== null} title="Skip the rows - save the PDF itself as the quote">
+              Use the PDF as it is
+            </button>
             <button type="button" className="btn btn-primary" onClick={approve} disabled={!ready}>
               {busy === "apply" ? "Adding…" : `Approve and add ${kept.length} row${kept.length === 1 ? "" : "s"}`}
+            </button>
+          </>
+        ) : view === "file" ? (
+          <>
+            <button type="button" className="btn btn-ghost" onClick={back} disabled={busy !== null}>
+              <ArrowLeft size={14} /> Another PDF
+            </button>
+            {allowRows && result?.readable ? (
+              <button type="button" className="btn btn-ghost" onClick={() => setView("rows")} disabled={busy !== null}>
+                Match its rows instead
+              </button>
+            ) : null}
+            {allowRows && !result?.readable ? (
+              <button type="button" className="btn btn-ghost" onClick={byHand} disabled={busy !== null} title="Type the quote's rows in yourself, with products from the price list">
+                Enter the rows by hand
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-primary" onClick={saveFile} disabled={!fileReady}>
+              {busy === "save" ? "Saving…" : "Save the PDF as the quote"}
             </button>
           </>
         ) : (
@@ -196,11 +272,12 @@ export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
         </Alert>
       ) : null}
 
-      {!reviewing ? (
+      {view === "pick" ? (
         <>
           <p className="lede" style={{ marginBottom: 12 }}>
-            Upload the quote you received as a PDF. Its items, quantities and prices are read from the file - then you match each row to a product and approve
-            before anything reaches the quote.
+            {allowRows
+              ? "Upload the quote you received as a PDF. Its items, quantities and prices are read from the file - then you can match each row to a product and approve, or send the PDF to the customer exactly as it is."
+              : "Upload the quote as a PDF. It is saved on this job and sent to the customer exactly as it is - you only check its total."}
           </p>
           <input
             ref={inputRef}
@@ -217,11 +294,61 @@ export default function ExternalQuoteModal({ opp, quote, onApplied, onClose }) {
             <Upload size={14} /> {busy === "upload" ? "Uploading…" : busy === "read" ? "Reading the PDF…" : "Choose the PDF"}
           </button>
           <p className="lede" style={{ marginTop: 12, fontSize: "calc(12.5px * var(--text-scale))", color: "var(--muted)" }}>
-            Works best with digitally created PDFs that have a table with a description, quantity and price for each item. If the PDF cannot be read, you can enter the rows yourself.
+            Any PDF works. If its items cannot be read (a scan, a photo, an unusual layout) the file is still saved and can be sent as it is - you just type its total.
           </p>
+        </>
+      ) : view === "file" ? (
+        <>
+          <p className="lede" style={{ marginBottom: 10 }}>
+            <strong>{result.document.filename}</strong>
+            {result.meta?.supplier ? ` · ${result.meta.supplier}` : ""}
+          </p>
+          {result.readable ? null : (
+            <Alert tone="warning" style={{ marginBottom: 8 }}>
+              <div>
+                <strong>The items could not be read from this PDF.</strong>
+                {result.warnings[0] ? ` ${result.warnings[0]}` : ""}
+              </div>
+              <div style={{ marginTop: 4 }}>That is fine - the file is saved on the job and can be sent to the customer exactly as it is.</div>
+            </Alert>
+          )}
+          {result.readable ? result.warnings.map((warning) => (
+            <Alert key={warning} tone="warning" style={{ marginBottom: 8 }}>
+              {warning}
+            </Alert>
+          )) : null}
+          {!allowRows && blockedReason ? (
+            <Alert tone="info" style={{ marginBottom: 8 }}>
+              {blockedReason}
+            </Alert>
+          ) : null}
+          <p className="lede" style={{ marginBottom: 12 }}>
+            The PDF is sent as it is - nothing is added to the draft quote. Check the total so the job is priced, then pick this quote when you send the proposal.
+          </p>
+          <div className="form-grid">
+            <Field label="Total including GST" required hint={totalRead ? "read from the PDF - please check it" : "type it from the PDF"} htmlFor="eq-total">
+              <NumberInput id="eq-total" value={total} min={0} step="0.01" disabled={busy !== null} onChange={(value) => { setTotal(value); setTotalRead(false); }} />
+            </Field>
+            <Field label="Quote number" hint="optional" htmlFor="eq-number">
+              <input
+                id="eq-number"
+                type="text"
+                maxLength={40}
+                value={quoteNumber}
+                placeholder={defaultQuoteNumber}
+                disabled={busy !== null}
+                onChange={(e) => setQuoteNumber(e.target.value)}
+              />
+            </Field>
+          </div>
         </>
       ) : (
         <>
+          {startsNewDraft ? (
+            <Alert tone="info" style={{ marginBottom: 8 }}>
+              This quote is locked. Approving starts a new quote from it and puts these rows on that new draft - the locked version stays as it is.
+            </Alert>
+          ) : null}
           <p className="lede" style={{ marginBottom: 10 }}>
             <strong>{result.document.filename}</strong>
             {result.meta?.supplier ? ` · ${result.meta.supplier}` : ""}

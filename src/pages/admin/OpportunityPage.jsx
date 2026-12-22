@@ -23,6 +23,7 @@ import StagePanel from "@/features/pipeline/StagePanel";
 import ProcurementStagePanel from "@/features/procurement/ProcurementStagePanel";
 import StageRequestsPanel from "@/features/collaboration/StageRequestsPanel";
 import ConstructionStagePanel from "@/features/construction/ConstructionStagePanel";
+import CloseoutStagePanel from "@/features/closeout/CloseoutStagePanel";
 import { useProcurementJob } from "@/hooks/useProcurementJob";
 import ApprovalsStagePanel from "@/features/approvals/ApprovalsStagePanel";
 import { APPROVALS_STAGE } from "@/constants/approvals";
@@ -43,6 +44,7 @@ import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { useNotifications } from "@/hooks/useNotifications";
 
 const CONSTRUCTION_STAGE_ID = 7;
+const CLOSE_STAGE_ID = 9;
 
 export default function OpportunityPage() {
   const { id } = useParams();
@@ -68,6 +70,7 @@ export default function OpportunityPage() {
   const approvalRecord = useApprovalJob(Number(opp?.stage) >= 5 ? opp?.id : null);
   const [tab, setTab] = useState("work");
   const [viewStage, setViewStage] = useState(stageParam);
+  const [constructionTab, setConstructionTab] = useState(null); // the tab the Close checklist asked for
   const [advanceError, setAdvanceError] = useState("");
   const [advancing, setAdvancing] = useState(false);
   // Bumped by the header's "Send to Proposal" to open estimation's hand-over step.
@@ -231,6 +234,7 @@ export default function OpportunityPage() {
         onSelect={(s) => {
           setTab("work");
           setViewStage(s);
+          setConstructionTab(null);
         }}
       />
 
@@ -350,6 +354,7 @@ export default function OpportunityPage() {
             />
           ) : viewing === CONSTRUCTION_STAGE_ID ? (
             <ConstructionStagePanel
+              initialTab={constructionTab}
               key={opp.id}
               opp={opp}
               unit={unit}
@@ -358,6 +363,18 @@ export default function OpportunityPage() {
                 dispatch(fetchOpportunity(opp.id));
                 setViewStage(null);
               }}
+            />
+          ) : viewing === CLOSE_STAGE_ID ? (
+            <CloseoutStagePanel
+              key={opp.id}
+              opp={opp}
+              unit={unit}
+              canEdit={canEdit}
+              onOpenConstruction={(key) => {
+                setConstructionTab(key);
+                setViewStage(CONSTRUCTION_STAGE_ID);
+              }}
+              onFinished={() => dispatch(fetchOpportunity(opp.id))}
             />
           ) : (
             <StagePanel stageId={viewing} opp={opp} unit={unit} canEdit={canEdit} />

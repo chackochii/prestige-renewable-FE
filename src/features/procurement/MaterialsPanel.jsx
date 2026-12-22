@@ -14,7 +14,10 @@ import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
 import SectionHead from "@/components/SectionHead";
 import StatCard from "@/components/StatCard";
+import NewProductDialog from "@/features/inventory/NewProductDialog";
+import { PERMISSIONS } from "@/constants/permissions";
 import { LINE_STATES, PO_STATUSES } from "@/constants/procurement";
+import { useAuth } from "@/hooks/useAuth";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchPriceList } from "@/slices/priceListSlice";
 import { formatDate } from "@/helpers/dateTimeHelpers";
@@ -25,6 +28,9 @@ const errText = (err, fallback) => (typeof err === "string" ? err : err?.message
 
 export default function MaterialsPanel({ job, canEdit = false, onReserve, onRelease, onSecureAll, onRequestAll, onRequest, onWithdraw, onSaveBoq, error, onClearError }) {
   const dispatch = useAppDispatch();
+  const canCreateProduct = useAuth().hasPermission(PERMISSIONS.INVENTORY_CREATE);
+  const [creatingFor, setCreatingFor] = useState(null); // "add" (a line found on site) or the key of a line to link
+  const [created, setCreated] = useState([]); // products made from this panel: the quote price list leaves out one with no sales price yet
   const priceItems = useAppSelector((s) => s.priceList.items);
   const priceStatus = useAppSelector((s) => s.priceList.status);
   const priceUnit = useAppSelector((s) => s.priceList.unitId);
@@ -55,7 +61,10 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
   const stocked = job.boq.filter((l) => l.stocked);
   const others = job.boq.filter((l) => !l.stocked);
   const securingLine = securing ? job.boq.find((l) => l.key === securing) : null;
-  const productOptions = priceItems.filter((i) => i.productId && i.category?.kind !== "service");
+  const productOptions = [
+    ...priceItems.filter((i) => i.productId && i.category?.kind !== "service"),
+    ...created.filter((c) => !priceItems.some((i) => i.productId === c.productId)),
+  ];
   const shown = localError || error;
 
   // Whole-job helpers. "Take" fills each line from the nearest warehouses with free stock;
@@ -88,6 +97,22 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
   const takeAll = () => run("take-all", batch(onSecureAll));
   const askAll = () => run("ask-all", batch(onRequestAll));
   const working = busy === "take-all" || busy === "ask-all";
+
+  // A product that was not in the inventory yet: created there, then used for the line that asked for it.
+  const onProductCreated = (saved) => {
+    const target = creatingFor;
+    setCreatingFor(null);
+    if (saved.category?.kind === "service") {
+      setLocalError(`${saved.name} is a service, so it is not stocked. Add it to the quote instead.`);
+      return;
+    }
+    run("create-product", async () => {
+      setCreated((c) => [...c, { productId: saved.id, name: saved.name, unit: saved.unit, brands: saved.brand ? [{ name: saved.brand }] : [], category: saved.category }]);
+      dispatch(fetchPriceList(unitId)); // it joins the price list once it has a sales price
+      if (target === "add") setDraft((d) => ({ ...d, productId: String(saved.id) }));
+      else await onSaveBoq({ lines: [{ key: target, productId: saved.id }] });
+    });
+  };
 
   const addLine = () =>
     run("add", async () => {
@@ -245,6 +270,11 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
                           ))}
                         </select>
                       ) : null}
+                      {canEdit && canCreateProduct && line.kind !== "service" ? (
+                        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCreatingFor(line.key)}>
+                          <Plus size={12} /> New product
+                        </button>
+                      ) : null}
                       {canEdit && line.added ? (
                         <button type="button" className="btn btn-sm btn-ghost" onClick={() => run("remove", () => onSaveBoq({ remove: [line.key] }))} aria-label={`Remove ${line.item}`}>
                           <X size={12} />
@@ -272,6 +302,11 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
                     </option>
                   ))}
                 </select>
+                {canCreateProduct ? (
+                  <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 6 }} onClick={() => setCreatingFor("add")}>
+                    <Plus size={12} /> Not listed? New product
+                  </button>
+                ) : null}
               </Field>
               <Field label="Quantity">
                 <NumberInput value={draft.siteQty} min={0} step={1} onChange={(v) => setDraft({ ...draft, siteQty: v })} />
@@ -332,6 +367,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
           onClose={() => setSecuring(null)}
         />
       ) : null}
+      {creatingFor ? <NewProductDialog unitId={unitId} onClose={() => setCreatingFor(null)} onSaved={onProductCreated} /> : null}
     </>
   );
 }

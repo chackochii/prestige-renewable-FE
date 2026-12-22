@@ -22,12 +22,12 @@ export async function deleteCrew(id) {
   return unwrap(await apiClient.delete(`/crews/${id}`));
 }
 
-/** params: { businessUnitId, from?, to? } (YYYY-MM-DD; at most 400 days) → { from, to, days: { [crewId]: { "YYYY-MM-DD": state } } } - every crew, internal and external; a free day is absent */
+/** params: { businessUnitId, from?, to? } (YYYY-MM-DD; at most 400 days) → { from, to, days: { [crewId]: { "YYYY-MM-DD": state } }, held: { [crewId]: { "YYYY-MM-DD": [{ id, number, part }] } } } - every crew, internal and external; a free day is absent */
 export async function getCrewAvailability(params) {
   return unwrap(await apiClient.get("/crews/availability", { params }));
 }
 
-/** days: { "YYYY-MM-DD": "full" | "first" | "second" | "leave" | "unavailable" | "free" } → { crewId, days } (needs construction.update or admin.update) */
+/** days: { "YYYY-MM-DD": "full" | "first" | "second" | "leave" | "unavailable" | "none" } - full / first / second mean the crew is FREE (all day, morning, afternoon); none takes the mark off → { crewId, days } (needs construction.update or admin.update) */
 export async function setCrewDays(id, days) {
   return unwrap(await apiClient.put(`/crews/${id}/days`, { days }));
 }

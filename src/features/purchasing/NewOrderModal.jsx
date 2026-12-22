@@ -2,12 +2,16 @@
 // products and quantities, add any additional items (freight, consumables - not
 // stocked products), and raise the order for approval. It needs no job —
 // use it for restocking; orders for jobs come from the To order tab.
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import Alert from "@/components/Alert";
 import Field from "@/components/Field";
 import Modal from "@/components/Modal";
 import NumberInput from "@/components/NumberInput";
+import SearchSelect from "@/components/SearchSelect";
+import NewProductDialog from "@/features/inventory/NewProductDialog";
+import { PERMISSIONS } from "@/constants/permissions";
+import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/services/api/client";
 import { createPurchaseOrder, listProducts } from "@/services/api/inventoryApi";
 import { formatCurrency } from "@/utils/formatCurrency";
@@ -17,6 +21,8 @@ const blank = () => ({ productId: "", quantity: 1, unitCost: "" });
 const blankExtra = () => ({ description: "", quantity: 1, unitCost: "" });
 
 export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
+  const { hasPermission } = useAuth();
+  const canCreateProduct = hasPermission(PERMISSIONS.INVENTORY_CREATE);
   const activeWarehouses = basics.warehouses.filter((w) => w.isActive);
   const [supplierId, setSupplierId] = useState("");
   const [warehouseId, setWarehouseId] = useState(String((activeWarehouses.find((w) => w.isDefault) ?? activeWarehouses[0])?.id ?? ""));
@@ -24,19 +30,48 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState([blank()]);
   const [extras, setExtras] = useState([]);
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState([]); // every product seen so far, whichever search found it
+  const [foundIds, setFoundIds] = useState([]); // the ones matching the current search
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Products are searched on the server as the user types: the catalogue is bigger than one page.
+  const searchProducts = useCallback(
+    async (term) => {
+      try {
+        const r = await listProducts({ businessUnitId: unitId, pageSize: 50, ...(term ? { search: term } : {}) });
+        const found = r.items.filter((p) => p.stocked && p.isActive);
+        setProducts((known) => [...new Map([...known, ...found].map((p) => [p.id, p])).values()]);
+        setFoundIds(found.map((p) => p.id));
+      } catch (err) {
+        setError(getErrorMessage(err, "Could not load the products."));
+      }
+    },
+    [unitId],
+  );
+  const searchTimer = useRef(null);
+  const onSearch = (term) => {
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => searchProducts(term), 250);
+  };
   useEffect(() => {
-    let live = true;
-    listProducts({ businessUnitId: unitId, pageSize: 200 })
-      .then((r) => live && setProducts(r.items.filter((p) => p.stocked && p.isActive)))
-      .catch((err) => live && setError(getErrorMessage(err, "Could not load the products.")));
-    return () => {
-      live = false;
-    };
-  }, [unitId]);
+    searchProducts("");
+    return () => clearTimeout(searchTimer.current);
+  }, [searchProducts]);
+  // What the picker offers: the search's matches, and what the lines already hold.
+  const optionsFor = (productId) => products.filter((p) => foundIds.includes(p.id) || String(p.id) === String(productId)).map((p) => ({ value: String(p.id), label: labelOf(p) }));
+
+  // A product that was not in the catalogue yet: created in the inventory, then put on the order.
+  const onCreated = (saved) => {
+    setCreating(false);
+    if (!saved.stocked) {
+      setError(`${saved.name} is a service, so it is not stocked or bought in. Add it as an additional item instead.`);
+      return;
+    }
+    setProducts((known) => [...known.filter((p) => p.id !== saved.id), saved]);
+    setLines((ls) => (ls.some((l) => !l.productId) ? ls.map((l, n) => (n === ls.findIndex((x) => !x.productId) ? { ...l, productId: String(saved.id), unitCost: "" } : l)) : [...ls, { ...blank(), productId: String(saved.id) }]));
+  };
 
   const byId = useMemo(() => new Map(products.map((p) => [String(p.id), p])), [products]);
   // The supplier's agreed price for a product, when this person may see costs.
@@ -132,14 +167,13 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
               return (
                 <tr key={i}>
                   <td>
-                    <select value={l.productId} onChange={(e) => set(i, { productId: e.target.value, unitCost: "" })}>
-                      <option value="">Pick a product</option>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {labelOf(p)}
-                        </option>
-                      ))}
-                    </select>
+                    <SearchSelect
+                      value={l.productId}
+                      options={optionsFor(l.productId)}
+                      onSearch={onSearch}
+                      placeholder="Type a name, brand or model…"
+                      onChange={(v) => set(i, { productId: v, unitCost: "" })}
+                    />
                   </td>
                   <td>
                     <NumberInput value={l.quantity} min={0} step={product?.trackSerials ? 1 : undefined} onChange={(v) => set(i, { quantity: v })} />
@@ -165,6 +199,11 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
       <button type="button" className="btn btn-sm btn-ghost" onClick={() => setLines((ls) => [...ls, blank()])}>
         <Plus size={14} /> Add a product
       </button>
+      {canCreateProduct ? (
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCreating(true)}>
+          <Plus size={14} /> New product
+        </button>
+      ) : null}
 
       <div className="row-meta" style={{ margin: "16px 0 6px" }}>
         Additional items - freight, consumables or anything that is not a stocked product. They go on the order and its total, and are not received into stock.
@@ -206,6 +245,7 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
       <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExtras((xs) => [...xs, blankExtra()])}>
         <Plus size={14} /> Add an additional item
       </button>
+      {creating ? <NewProductDialog unitId={unitId} onClose={() => setCreating(false)} onSaved={onCreated} /> : null}
     </Modal>
   );
 }

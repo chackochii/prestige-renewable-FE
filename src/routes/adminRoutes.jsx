@@ -50,6 +50,7 @@ const CrewCalendarPage = lazy(() => import("@/pages/admin/CrewCalendarPage"));
 const UnitSettingsPage = lazy(() => import("@/pages/admin/UnitSettingsPage"));
 const ConnectionsPage = lazy(() => import("@/pages/admin/ConnectionsPage"));
 const AiSkillsPage = lazy(() => import("@/pages/admin/AiSkillsPage"));
+const ExportPage = lazy(() => import("@/pages/admin/ExportPage"));
 
 const page = (code, element) => (
   <RequirePage code={code}>{element}</RequirePage>
@@ -130,6 +131,8 @@ export const workspaceRoutes = [
   },
   { path: "admin/suppliers", element: page(PAGE_CODES.ADMIN, <SuppliersPage />) },
   { path: "admin/crews", element: page(PAGE_CODES.ADMIN, <CrewsPage />) },
+  // Excel export of the unit's jobs and its backup: admin.export (the API asks for the same).
+  { path: "admin/export", element: page(PAGE_CODES.ADMIN, permission(PERMISSIONS.ADMIN_EXPORT, <ExportPage />)) },
   // The proposal skill: readable by admin readers, changed with skills.manage (checked on the page and by the API).
   {
     path: "admin/skills",

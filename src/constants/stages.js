@@ -1,6 +1,6 @@
 // The pipeline stages, matching prestige-be (Opportunity.stage) and named for
 // the process chart: Leads & Marketing, Estimation, Proposals, Approvals,
-// Procurement & Delivery, Construction, Warranty. Stage numbers are never
+// Procurement & Delivery, Construction, Close. Stage numbers are never
 // reused, so 4, 8, 10 and 11 are simply absent: a client accepting the proposal
 // sends the job straight to Approvals (4), and invoicing (8), referrals (10)
 // and DLP/O&M (11) are worked from their own sidebar pages, not as stages.
@@ -56,9 +56,9 @@ export const STAGES = [
   {
     id: 9,
     key: "warranty",
-    short: "Warranty",
-    label: "Warranty Registration",
-    description: "Warranty certificates issued and logged against the installed equipment.",
+    short: "Close",
+    label: "Close",
+    description: "Final checks: paid in full and the client has their documents. Finish the job once every item is done.",
   },
 ];
 
@@ -72,7 +72,7 @@ export const LEAD_BOARD_LAST_STAGE = 5;
 export const boardPathFor = (stage) => (Number(stage) <= LEAD_BOARD_LAST_STAGE ? "/leads" : "/pipeline");
 
 // Where a record still at a retired stage reads as sitting: 4 was already won, so
-// Approvals; 8, 10 and 11 were past Construction, so Warranty.
+// Approvals; 8, 10 and 11 were past Construction, so Close.
 const RETIRED_TO = { 4: 5, 8: 9, 10: 9, 11: 9 };
 
 export function stageById(id) {

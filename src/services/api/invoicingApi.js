@@ -16,6 +16,16 @@ export async function updatePayment(id, body) {
   return unwrap(await apiClient.patch(`/customer-payments/${id}`, body));
 }
 
+/** A job's invoice plan, balanced against its invoices: { opportunityId, contract, saved, stages: [{ key, label, percent }], raisedPercent, remainingPercent }. */
+export async function getInvoicePlan(opportunityId) {
+  return unwrap(await apiClient.get(`/customer-payments/plan/${opportunityId}`));
+}
+
+/** { stages, changedKey? } → the plan, balanced and saved. changedKey: the stage whose share was just typed. */
+export async function saveInvoicePlan(opportunityId, body) {
+  return unwrap(await apiClient.put(`/customer-payments/plan/${opportunityId}`, body));
+}
+
 export async function addReceipt(id, body) {
   return unwrap(await apiClient.post(`/customer-payments/${id}/receipts`, body));
 }

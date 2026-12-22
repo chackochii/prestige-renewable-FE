@@ -8,23 +8,29 @@
 // the days painted together sent in one go.
 //
 // crews: [{ id, name, type: "internal" | "external", leadName, members, email, whatsapp, notes, active }]
-// days:  { [crewId]: { "YYYY-MM-DD": "full" | "first" | "second" | "leave" | "unavailable" } }  (no entry = free)
+// days:  { [crewId]: { "YYYY-MM-DD": "full" | "first" | "second" | "leave" | "unavailable" } }
+//        full / first / second = the crew is FREE all day / in the morning / in the afternoon;
+//        leave / unavailable = away; no entry = not marked (the crew is not offered that day).
+// held:  { [crewId]: { "YYYY-MM-DD": [{ id, number, part }] } }  the jobs a crew is booked on (a free day can be shared by two jobs)
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { createCrew, deleteCrew, getCrewAvailability, listCrews, setCrewDays, updateCrew } from "@/services/api/crewsApi";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 
-// A day is free, or taken for the whole day, the first half or the second half.
-// Clicking steps through them in this order: free → full → first → second → free.
-export const DAY_STATES = ["free", "full", "first", "second", "leave", "unavailable"];
-export const NEXT_DAY_STATE = { free: "full", full: "first", first: "second", second: "free", leave: "free", unavailable: "free" };
-// The Leave control on a day: leave → not available → cleared. A crew that is
-// away cannot be booked, so this replaces whatever the day held.
-export const NEXT_BLOCK_STATE = { free: "leave", full: "leave", first: "leave", second: "leave", leave: "unavailable", unavailable: "free" };
-/** Whether the crew cannot work the day at all (leave or otherwise unavailable). */
+// A day is marked free for the whole day, the first half or the second half, or as leave / not available.
+// Clicking steps through them in this order: not marked → full → first → second → not marked.
+export const DAY_STATES = ["none", "full", "first", "second", "leave", "unavailable"];
+export const NEXT_DAY_STATE = { none: "full", full: "first", first: "second", second: "none", leave: "none", unavailable: "none" };
+// The Leave control on a day: leave → not available → cleared.
+export const NEXT_BLOCK_STATE = { none: "leave", full: "leave", first: "leave", second: "leave", leave: "unavailable", unavailable: "none" };
+/** Whether the crew is away that day (leave or otherwise unavailable). */
 export const isBlocked = (state) => state === "leave" || state === "unavailable";
-/** Days saved as busy/booked before half days existed count as a full day. */
-const normalise = (v) => (v === "busy" || v === "booked" ? "full" : DAY_STATES.includes(v) ? v : "free");
+/** The halves of the day a mark leaves free: the morning ("first") and / or the afternoon ("second"). */
+export const FREE_PARTS = { full: ["first", "second"], first: ["first"], second: ["second"] };
+/** The halves a booking part takes. */
+export const partsOf = (part) => (part === "full" ? ["first", "second"] : [part]);
+/** Days saved as busy/booked before this meaning counted as a full day. */
+const normalise = (v) => (v === "busy" || v === "booked" ? "full" : DAY_STATES.includes(v) ? v : "none");
 
 const listeners = new Set();
 const notify = () => listeners.forEach((l) => l());
@@ -140,13 +146,14 @@ async function flush(unitId) {
 
 function queueDay(unitId, crewId, iso, state) {
   const cur = daysOf(unitId);
-  const job = cur.held[crewId]?.[iso];
-  if (job) {
-    putDays(unitId, { saveError: `${iso} is booked for ${job.number || "a job"} - release it from that job's Lock crew & date step first.` });
+  // A day a job has booked stays free for what it booked: the server says the same.
+  const jobs = (cur.held[crewId]?.[iso] || []).filter((b) => !partsOf(b.part).every((p) => (FREE_PARTS[state] || []).includes(p)));
+  if (jobs.length) {
+    putDays(unitId, { saveError: `${iso} is booked for ${jobs[0].number || "a job"} - release it from that job's Lock crew & date step first.` });
     return;
   }
   const mine = { ...(cur.days[crewId] || {}) };
-  if (state === "free") delete mine[iso];
+  if (state === "none") delete mine[iso];
   else mine[iso] = state;
   putDays(unitId, { days: { ...cur.days, [crewId]: mine }, saveError: "" });
   const batch = pending.get(unitId) || {};
@@ -206,8 +213,17 @@ export function useCrewCalendar() {
   );
 
   const setDay = useCallback((crewId, day, value) => unitId && queueDay(unitId, crewId, day, value), [unitId]);
-  // The job a day is booked for (crew & dates locked): { id, number }, or undefined.
-  const heldOf = useCallback((crewId, day) => calendar.held[crewId]?.[day], [calendar]);
+  // The jobs a crew is booked on that day (crew & dates locked): [{ id, number, part }].
+  const heldOf = useCallback((crewId, day) => calendar.held[crewId]?.[day] || [], [calendar]);
+  // The halves of the day the crew is free for a job: marked free, and not booked for another job
+  // (`ownJob`'s own booking counts as free). ["first", "second"], one of them, or none.
+  const openParts = useCallback(
+    (crewId, day, ownJob = null) => {
+      const taken = new Set((calendar.held[crewId]?.[day] || []).filter((b) => b.id !== ownJob).flatMap((b) => partsOf(b.part)));
+      return (FREE_PARTS[normalise(calendar.days[crewId]?.[day])] || []).filter((p) => !taken.has(p));
+    },
+    [calendar],
+  );
   const stateOf = useCallback((crewId, day) => normalise(calendar.days[crewId]?.[day]), [calendar]);
   const loadThrough = useCallback((iso) => (unitId ? ensureThrough(unitId, iso) : Promise.resolve()), [unitId]);
   // Re-reads the days already loaded, for after something else (a job's crew lock) changed them.
@@ -223,6 +239,7 @@ export function useCrewCalendar() {
     setDay,
     stateOf,
     heldOf,
+    openParts,
     loadThrough,
     refresh,
     calendarStatus: calendar.status,
