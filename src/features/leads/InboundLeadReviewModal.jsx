@@ -1,7 +1,9 @@
 // Reviewing one inbox lead: everything the form captured, the attribution,
 // whether it looks like somebody already in the system — then Convert (a
 // stage-1 lead, opened at once), Reject (with a reason) or, for a rejected
-// lead, Reopen. A Meta lead whose answers could not be fetched offers Refresh.
+// lead, Reopen. A Meta lead whose answers could not be fetched offers Refresh;
+// a ServiceM8 booking always can, to pick up the job's phone and address once
+// ServiceM8 has made it a job.
 
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -121,12 +123,17 @@ export default function InboundLeadReviewModal({ leadId, onClose, onChanged }) {
       "refresh",
       () => refreshInboundLead(lead.id),
       (updated) => {
-        notify("Answers fetched from Meta");
+        notify(`Answers fetched from ${lead.sourceLabel}`);
         setLead((current) => ({ ...current, ...updated }));
       },
     );
 
   const pending = lead?.status === "pending";
+  const isServiceM8 = lead?.source === "servicem8";
+  const canRefresh =
+    pending &&
+    canUpdate &&
+    (isServiceM8 || (lead?.source === "meta_ads" && lead?.fetchError));
   const needsFetch =
     Boolean(lead?.fetchError) && !lead?.name && !lead?.email && !lead?.phone;
 
@@ -154,14 +161,23 @@ export default function InboundLeadReviewModal({ leadId, onClose, onChanged }) {
           {busy === "reopen" ? "Reopening…" : "Reopen"}
         </button>
       ) : null}
-      {pending && lead.source === "meta_ads" && lead.fetchError && canUpdate ? (
+      {canRefresh ? (
         <button
           type="button"
           className="btn btn-ghost"
           onClick={refresh}
           disabled={Boolean(busy)}
+          title={
+            isServiceM8
+              ? "Read the booking again — and its job's phone and address, once ServiceM8 has made it a job"
+              : undefined
+          }
         >
-          {busy === "refresh" ? "Fetching…" : "Fetch answers again"}
+          {busy === "refresh"
+            ? "Fetching…"
+            : isServiceM8
+              ? "Refresh from ServiceM8"
+              : "Fetch answers again"}
         </button>
       ) : null}
       {pending && canUpdate && !rejecting ? (
@@ -241,9 +257,9 @@ export default function InboundLeadReviewModal({ leadId, onClose, onChanged }) {
 
           {lead.fetchError ? (
             <Alert tone="warning" style={{ marginBottom: 16 }}>
-              Meta sent this lead but its answers could not be fetched:{" "}
-              {lead.fetchError}. Check the connection&apos;s Page access token,
-              then fetch again.
+              {isServiceM8
+                ? `This booking could not be read from ServiceM8 again: ${lead.fetchError}. Check the connection's API key, then refresh.`
+                : `Meta sent this lead but its answers could not be fetched: ${lead.fetchError}. Check the connection's Page access token, then fetch again.`}
             </Alert>
           ) : null}
 

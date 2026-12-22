@@ -1,25 +1,21 @@
-// Stage work for stages 2–9. Shows what the business unit has configured for
+// Stage work for the stages without a panel of their own. Shows what the business unit has configured for
 // the stage and the record's own fields where the API stores them; the
 // per-stage workflows (estimates, proposals, approvals, purchase orders, site
-// sub-stages, billing) light up here once their services are connected.
+// sub-stages) light up here once their services are connected.
 
 import {
   Calculator,
-  CircleDollarSign,
-  FilePenLine,
   FileText,
   Handshake,
   HardHat,
-  MessagesSquare,
   PackageSearch,
-  ShieldCheck,
   SquareCheckBig,
 } from "lucide-react";
 import Badge from "@/components/Badge";
 import Alert from "@/components/Alert";
 import StageRequestsPanel from "@/features/collaboration/StageRequestsPanel";
 import { stageById } from "@/constants/stages";
-import { formatCurrency, formatPercent } from "@/utils/formatCurrency";
+import { formatPercent } from "@/utils/formatCurrency";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 
 const ICONS = {
@@ -29,10 +25,6 @@ const ICONS = {
   5: SquareCheckBig,
   6: PackageSearch,
   7: HardHat,
-  8: CircleDollarSign,
-  9: ShieldCheck,
-  10: MessagesSquare,
-  11: FilePenLine,
 };
 
 function Row({ label, value }) {
@@ -100,43 +92,6 @@ function StageFacts({ stageId, opp, unit }) {
         </>
       );
     }
-    case 8: {
-      const split = Array.isArray(unit?.billingSplit) ? unit.billingSplit : [];
-      const basis = Number(opp.acceptedValue) || 0;
-      return split.length ? (
-        split.map((m) => (
-          <Row
-            key={m.key}
-            label={`${m.label || m.key} · ${m.percent}%`}
-            value={basis ? formatCurrency((basis * Number(m.percent)) / 100) : "-"}
-          />
-        ))
-      ) : (
-        <p className="lede">No billing split configured for this unit.</p>
-      );
-    }
-    case 9:
-      return (
-        <>
-          <Row label="Warranty contact" value={opp.closureWarrantyContact} />
-          <Row label="Installed equipment" value={opp.systemSummary} />
-        </>
-      );
-    case 10:
-      return (
-        <>
-          <Row label="Client feedback" value={opp.feedback} />
-          <Row label="Future engagement" value={opp.closureFutureEngagement} />
-          <Row label="Referrer" value={opp.referrer?.organisation || opp.referrerName} />
-        </>
-      );
-    case 11:
-      return (
-        <>
-          <Row label="Warranty contact" value={opp.closureWarrantyContact} />
-          <Row label="Closed" value={opp.closedAt ? formatDate(opp.closedAt) : null} />
-        </>
-      );
     default:
       return null;
   }

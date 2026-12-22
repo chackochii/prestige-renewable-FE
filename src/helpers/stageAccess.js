@@ -42,7 +42,7 @@ export const STAGE_ADVANCE_PERMISSION = {
   6: "procurement.update", // purchase orders placed, deliveries confirmed
   7: "construction.update", // site works installed and commissioned
   8: "invoicing.update", // milestone billing reconciled
-  9: "warranty.update", // warranty certificates issued and logged
+  9: "warranty.update", // the close-out checklist done and the job finished
   10: "leads.update", // the client's review and any referral captured
   11: "warranty.update", // defects liability and maintenance period closed out
 };

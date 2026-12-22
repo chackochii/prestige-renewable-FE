@@ -304,12 +304,12 @@ export default function UnitSettingsPage() {
 
           <Card
             title="Approvals access"
-            sub="Roles allowed to send a job to Procurement and to reopen its approvals afterwards. With none ticked, the role permissions decide (approvals update to send, approvals approve to reopen). Admin always can."
+            sub="Roles allowed to send a job to Product Allocation and to reopen its approvals afterwards. With none ticked, the role permissions decide (approvals update to send, approvals approve to reopen). Admin always can."
             style={{ marginBottom: 20 }}
           >
             <div className="form-grid">
               {[
-                ["sendRoles", "Roles allowed to Send to Procurement"],
+                ["sendRoles", "Roles allowed to Send to Product Allocation"],
                 ["reopenRoles", "Roles allowed to Reopen Approvals"],
               ].map(([key, label]) => (
                 <Field key={key} label={label}>

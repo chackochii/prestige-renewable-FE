@@ -64,7 +64,7 @@ function ClosedNotice({ proposal }) {
   return null;
 }
 
-function PdfPanel({ proposal }) {
+function PdfPanel({ proposal, token }) {
   const [url, setUrl] = useState(null);
   const [error, setError] = useState("");
   const version = proposal.quoteVersion;
@@ -75,7 +75,7 @@ function PdfPanel({ proposal }) {
     if (!version?.snapshot) return undefined;
     let cancelled = false;
     let created = null;
-    invoicePreviewUrl({ unit, version })
+    invoicePreviewUrl({ unit, version, proposalToken: token })
       .then((next) => {
         created = next;
         if (cancelled) URL.revokeObjectURL(next);
@@ -95,7 +95,7 @@ function PdfPanel({ proposal }) {
   return (
     <div>
       <div className="proposal-public-pdf-actions">
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadInvoice({ unit, version })}>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => downloadInvoice({ unit, version, proposalToken: token })}>
           <Download size={14} /> Download PDF
         </button>
         {url ? (
@@ -290,7 +290,7 @@ export default function ProposalPage() {
             ) : null}
 
             <section className="proposal-public-card">
-              <PdfPanel proposal={proposal} />
+              <PdfPanel proposal={proposal} token={token} />
             </section>
 
             {proposal.state === "open" ? (

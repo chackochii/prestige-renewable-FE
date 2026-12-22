@@ -21,8 +21,8 @@
 // while anything typed has not reached the record, and "Saved just now"
 // once it has. Generating waits until the draft is saved.
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BadgePercent, Download, Eye, FileCheck, FilePlus, FileSpreadsheet, FileText, HandCoins, History, Lock, Pencil, Plus, Receipt, Save, Sparkles, Trash2, Undo2, Zap } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BadgePercent, Download, Eye, FileCheck, FilePlus, FileSpreadsheet, FileText, FileUp, HandCoins, History, Lock, Pencil, Plus, Receipt, Save, Sparkles, Trash2, Undo2, Zap } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import Field from "@/components/Field";
@@ -30,27 +30,31 @@ import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import NumberInput from "@/components/NumberInput";
 import SearchSelect from "@/components/SearchSelect";
+import NewProductDialog from "@/features/inventory/NewProductDialog";
+import { PERMISSIONS } from "@/constants/permissions";
+import { useAuth } from "@/hooks/useAuth";
 import SectionHead from "@/components/SectionHead";
-import { COST_KINDS, PROJECT_TYPES, TAX_TREATMENTS, costKind } from "@/constants/catalog";
+import { COST_KINDS, PROJECT_TYPES, TAX_TREATMENTS, costKind } from "@/constants/quote";
 import {
   additionalCostAmount,
   costsOfKind,
-  findCatalogItem,
+  findPriceItem,
   itemsSubtotal,
   lineTotal,
   quoteGstBreakdown,
 } from "@/helpers/quote";
-import { downloadInvoice, invoicePreviewUrl, invoiceSnapshot, isEnergyProposalVersion, matchesSnapshot, versionOf } from "@/helpers/invoice";
+import { downloadInvoice, invoicePreviewUrl, invoiceSnapshot, isEnergyProposalVersion, isUploadedQuoteVersion, matchesSnapshot, versionOf } from "@/helpers/invoice";
 import { formatDate, timeAgo } from "@/helpers/dateTimeHelpers";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { fetchCatalog } from "@/slices/catalogSlice";
+import { fetchPriceList } from "@/slices/priceListSlice";
 import {
   addQuoteCost,
   addQuoteItem,
   createOpportunityQuote,
   deleteQuoteCost,
   deleteQuoteItem,
+  fetchOpportunityQuote,
   fetchQuoteVersions,
   saveQuoteVersion,
   startQuoteDraft,
@@ -60,6 +64,7 @@ import {
 } from "@/slices/leadsSlice";
 import { useNotifications } from "@/hooks/useNotifications";
 import AiQuoteModal from "./AiQuoteModal";
+import ExternalQuoteModal from "./ExternalQuoteModal";
 import EnergyProposalsPanel from "@/features/energyProposal/EnergyProposalsPanel";
 
 /** The AI-assisted quote (Build with AI, Quote from bill) is hidden for now - set true to show its buttons again. */
@@ -68,14 +73,14 @@ const SHOW_AI_QUOTE = false;
 const emptyItemForm = () => ({ itemKey: "", brand: "", quantity: 1, unit: "", unitPrice: "", discountPct: 0 });
 
 /**
- * The catalog as this line's pickers offer it. A saved line whose item or brand
- * has since been retired from the catalog keeps it on offer, so the line can
+ * The price list as this line's pickers offer it. A saved line whose item or brand
+ * has since been retired from the price list keeps it on offer, so the line can
  * still be edited as it was priced.
  */
 function catalogForLine(catalogItems, initial) {
   if (!initial?.itemKey) return catalogItems;
   const saved = { name: initial.brand, unitPrice: initial.unitPrice };
-  const listed = findCatalogItem(catalogItems, initial.itemKey);
+  const listed = findPriceItem(catalogItems, initial.itemKey);
   if (!listed) {
     return [...catalogItems, { key: initial.itemKey, name: initial.itemName || initial.itemKey, unit: initial.unit, brands: initial.brand ? [saved] : [], retired: true }];
   }
@@ -83,7 +88,19 @@ function catalogForLine(catalogItems, initial) {
   return catalogItems.map((item) => (item === listed ? { ...item, brands: [...item.brands, saved] } : item));
 }
 
-function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onClose }) {
+/** How a product reads in the item picker: its category, name and brand, and whether the unit has it in stock. */
+function itemLabel(item) {
+  if (item.retired) return `${item.name}${item.brands?.[0]?.name ? ` · ${item.brands[0].name}` : ""} (no longer offered)`;
+  const brand = item.brands?.length === 1 && item.brands[0].name !== item.name ? ` · ${item.brands[0].name}` : "";
+  const stock = item.stock ? (item.stock.out ? " — out of stock" : ` — ${item.stock.available} in stock`) : "";
+  return `${item.category?.name ? `${item.category.name}: ` : ""}${item.name}${brand}${stock}`;
+}
+
+function ItemModal({ initial, unitId, catalogItems: catalog, catalogLoading, onSave, onClose }) {
+  const dispatch = useAppDispatch();
+  const canCreateProduct = useAuth().hasPermission(PERMISSIONS.INVENTORY_CREATE) && Boolean(unitId);
+  const [creating, setCreating] = useState(false);
+  const [justMade, setJustMade] = useState(null); // the key of a product created here, picked once the price list has it
   const catalogItems = useMemo(() => catalogForLine(catalog, initial), [catalog, initial]);
   const [form, setForm] = useState(() =>
     initial
@@ -100,14 +117,39 @@ function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onC
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const selectedItem = findCatalogItem(catalogItems, form.itemKey);
+  const selectedItem = findPriceItem(catalogItems, form.itemKey);
   const brands = selectedItem?.brands || [];
+  const showCost = brands.some((b) => b.cost !== undefined); // the server sends costs only to people allowed to see them
 
-  const selectItem = (key) => {
-    const item = findCatalogItem(catalogItems, key);
-    // No brand picked for them: the brand (and its price) is the estimator's choice.
-    setForm((f) => ({ ...f, itemKey: key, unit: item?.unit || "", brand: "", unitPrice: "" }));
+  const selectItem = useCallback(
+    (key) => {
+      const item = findPriceItem(catalogItems, key);
+      // A product with one brand (every inventory product) takes it and its price;
+      // otherwise the brand is the estimator's choice.
+      const only = item?.brands?.length === 1 ? item.brands[0] : null;
+      setForm((f) => ({ ...f, itemKey: key, unit: item?.unit || "", brand: only?.name ?? "", unitPrice: only?.unitPrice ?? "" }));
+    },
+    [catalogItems],
+  );
+
+  // A product that was not in the catalogue yet: created in the inventory, then the price list is read again and the item picked.
+  const onCreated = async (saved) => {
+    setCreating(false);
+    setError("");
+    try {
+      const items = await dispatch(fetchPriceList(unitId)).unwrap();
+      if (items.some((i) => i.key === `product:${saved.id}`)) setJustMade(`product:${saved.id}`);
+      else setError(`${saved.name} was added to the inventory, but a quote needs a sales price. Give it one (or a supplier cost) in Inventory → Products, then pick it here.`);
+    } catch (err) {
+      setError(typeof err === "string" ? err : "The product was created, but the price list could not be reloaded. Close this and open it again.");
+    }
   };
+  useEffect(() => {
+    if (justMade && findPriceItem(catalogItems, justMade)) {
+      selectItem(justMade);
+      setJustMade(null);
+    }
+  }, [justMade, catalogItems, selectItem]);
 
   const selectBrand = (name) => {
     const brand = brands.find((b) => b.name === name);
@@ -164,15 +206,20 @@ function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onC
       }
     >
       <div className="form-grid">
-        <Field label="Item" className="span-2" hint={catalogLoading ? "loading catalog…" : "type to search"}>
+        <Field label="Item" className="span-2" hint={catalogLoading ? "loading products…" : "type to search · out-of-stock products can still be quoted"}>
           <SearchSelect
             value={form.itemKey}
             disabled={catalogLoading}
             placeholder="Type an item name…"
             emptyText="No items match"
-            options={catalogItems.map((i) => ({ value: i.key, label: i.retired ? `${i.name} (no longer in the catalog)` : i.name }))}
+            options={catalogItems.map((i) => ({ value: i.key, label: itemLabel(i) }))}
             onChange={selectItem}
           />
+          {canCreateProduct ? (
+            <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 6 }} onClick={() => setCreating(true)}>
+              <Plus size={12} /> Not listed? New product
+            </button>
+          ) : null}
         </Field>
         <Field label="Brand">
           <select value={form.brand} disabled={!selectedItem} onChange={(e) => selectBrand(e.target.value)}>
@@ -191,6 +238,11 @@ function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onC
           {/* Comes from the item and brand picked; not typed over. */}
           <NumberInput value={form.unitPrice} min={0} disabled onChange={() => {}} />
         </Field>
+        {showCost && form.brand ? (
+          <Field label="Cost price" hint="what we pay — internal only">
+            <NumberInput value={brands.find((b) => b.name === form.brand)?.cost ?? ""} disabled onChange={() => {}} />
+          </Field>
+        ) : null}
         <Field label="Discount %">
           <NumberInput value={form.discountPct} min={0} max={100} onChange={(v) => setForm((f) => ({ ...f, discountPct: v }))} />
         </Field>
@@ -203,6 +255,7 @@ function ItemModal({ initial, catalogItems: catalog, catalogLoading, onSave, onC
           {error}
         </Alert>
       ) : null}
+      {creating ? <NewProductDialog unitId={unitId} onClose={() => setCreating(false)} onSaved={onCreated} /> : null}
     </Modal>
   );
 }
@@ -254,8 +307,9 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   // Generated = locked: the builder is read-only until a new quote is started.
   const locked = quote?.status === "generated";
   const editable = canEdit && !locked;
-  const catalogItems = useAppSelector((s) => s.catalog.items);
-  const catalogStatus = useAppSelector((s) => s.catalog.status);
+  const catalogItems = useAppSelector((s) => s.priceList.items);
+  const catalogStatus = useAppSelector((s) => s.priceList.status);
+  const priceListUnit = useAppSelector((s) => s.priceList.unitId);
   const [modal, setModal] = useState(null); // null closed, { item } open (item null = add, set = edit)
   const [deleteId, setDeleteId] = useState(null);
   const [deletingItemBusy, setDeletingItemBusy] = useState(false);
@@ -264,6 +318,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   const [startingDraft, setStartingDraft] = useState(false);
   const [preview, setPreview] = useState(null); // null closed, { version } open
   const [history, setHistory] = useState(false); // the earlier versions, in a modal
+  const [externalQuote, setExternalQuote] = useState(false); // the upload-an-external-quote dialog
   const [aiQuote, setAiQuote] = useState(null); // the AI-assisted quote dialog: null closed, { source: "job" | "bill" } open
   const [energyProposals, setEnergyProposals] = useState(false); // the commercial Solar + BESS proposal PDFs, in a dialog
   const versions = useAppSelector((s) => s.leads.versions);
@@ -294,9 +349,12 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
     return promise;
   };
 
+  // The price list carries the unit's free stock, so it is read per unit.
+  const unitId = opp?.businessUnitId ?? unit?.id ?? null;
   useEffect(() => {
-    if (catalogStatus === "idle") dispatch(fetchCatalog());
-  }, [catalogStatus, dispatch]);
+    if (catalogStatus === "loading") return;
+    if (catalogStatus === "idle" || (unitId && priceListUnit !== unitId)) dispatch(fetchPriceList(unitId));
+  }, [catalogStatus, priceListUnit, unitId, dispatch]);
 
   const hasQuote = Boolean(quote);
   useEffect(() => {
@@ -343,26 +401,96 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
     setCreating(true);
     try {
       await dispatch(createOpportunityQuote(opp.id)).unwrap();
+      return true;
     } catch (err) {
       notifyError(typeof err === "string" ? err : err?.message || "Could not create the quote.");
+      return false;
     } finally {
       setCreating(false);
     }
   };
 
+  /**
+   * The upload-an-external-quote dialog. It is the same one in every state of the
+   * quote (none yet, a draft, generated), and is drawn outside the state-specific
+   * markup so it stays open while the quote is created or restarted under it.
+   * The PDF can always be saved as the quote itself; turning its rows into quote
+   * lines needs the price list and a saved draft.
+   */
+  const renderExternalModal = (unsaved) => {
+    if (!externalQuote) return null;
+    const rowsBlocked = unsaved
+      ? "Save the draft first if you want the PDF's rows turned into quote lines - until then it can only be used as it is."
+      : catalogStatus !== "succeeded"
+        ? "The product list is not loaded yet, so the PDF's rows cannot be matched - it can be used as it is."
+        : "";
+    return (
+      <ExternalQuoteModal
+        opp={opp}
+        quote={quote}
+        allowRows={!rowsBlocked}
+        blockedReason={rowsBlocked}
+        startsNewDraft={quote?.status === "generated"}
+        defaultQuoteNumber={quote?.quoteNumber ?? ""}
+        prepareRows={async () => {
+          if (!quote) return createQuote();
+          if (quote.status !== "generated") return true;
+          setStartingDraft(true);
+          try {
+            await dispatch(startQuoteDraft(opp.id)).unwrap();
+            return true;
+          } catch (err) {
+            notifyError(errText(err, "Could not start a new quote."));
+            return false;
+          } finally {
+            setStartingDraft(false);
+          }
+        }}
+        onClose={() => setExternalQuote(false)}
+        onApplied={({ items: added }) => {
+          setExternalQuote(false);
+          setSavedAt(new Date());
+          notify(`External quote added to the draft - ${added} item${added === 1 ? "" : "s"} at the PDF's prices. Review it, then generate.`);
+        }}
+        onSavedFile={(version) => {
+          setExternalQuote(false);
+          // A job with no quote gets one when the PDF is saved: load it, so the builder shows it.
+          if (!quote) dispatch(fetchOpportunityQuote(opp.id));
+          dispatch(fetchQuoteVersions(opp.id));
+          notify(`The quote PDF is saved as version ${versionOf(version) ?? ""}`.trim() + " - choose it when you send the proposal.");
+        }}
+      />
+    );
+  };
+
   if (!quote) {
     return (
+      <>
       <div className="section" style={{ marginTop: 20 }}>
         <SectionHead icon={<FileSpreadsheet size={13} />} title="Quote" />
         <p className="lede" style={{ marginBottom: 12 }}>
           Estimation is ready - create a quote to start pricing this job.
         </p>
         {editable ? (
-          <button type="button" className="btn btn-primary btn-sm" onClick={createQuote} disabled={creating}>
-            {creating ? "Creating…" : "Create Quote"}
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={createQuote} disabled={creating}>
+              {creating ? "Creating…" : "Create Quote"}
+            </button>
+            {/* A quote that came from outside: it is saved as it is, or its rows are read into a draft made on approval. */}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setExternalQuote(true)}
+              disabled={creating}
+              title="Upload a quote PDF you received - send it to the customer as it is, or turn its rows into a quote"
+            >
+              <FileUp size={14} /> Upload external quote
+            </button>
+          </div>
         ) : null}
       </div>
+      {renderExternalModal(false)}
+      </>
     );
   }
 
@@ -371,12 +499,12 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   // A final Solar + BESS proposal is saved as a version of this quote too
   // (kind "energy_proposal"): it shares the numbering, but this builder's own
   // row and messages are about the versions built here.
-  const manualVersions = versions.filter((v) => !isEnergyProposalVersion(v));
+  const manualVersions = versions.filter((v) => !isEnergyProposalVersion(v) && !isUploadedQuoteVersion(v));
   const nextVersion = (versions.reduce((max, v) => Math.max(max, versionOf(v) ?? 0), 0) || versions.length) + 1;
   const latestVersion = manualVersions.reduce((max, v) => Math.max(max, versionOf(v) ?? 0), 0);
   const savedMatch = manualVersions.some((version) => matchesSnapshot({ opp, quote }, version));
   const versionLabel = (version) =>
-    `Version ${versionOf(version) ?? versions.length - versions.indexOf(version)}${isEnergyProposalVersion(version) ? " · Solar + BESS proposal" : ""}`;
+    `Version ${versionOf(version) ?? versions.length - versions.indexOf(version)}${isEnergyProposalVersion(version) ? " · Solar + BESS proposal" : isUploadedQuoteVersion(version) ? " · Uploaded quote" : ""}`;
   // The one the buttons act on, and the rest behind the link.
   const latest = manualVersions.length
     ? manualVersions.reduce((best, v) => ((versionOf(v) ?? 0) > (versionOf(best) ?? 0) ? v : best), manualVersions[0])
@@ -511,6 +639,18 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
       title={dirty ? "Save what you have typed" : "Everything is saved - save again anyway"}
     >
       <Save size={14} /> {savingDraft ? "Saving…" : "Save draft"}
+    </button>
+  );
+
+  // A quote PDF that came from outside - sent as it is, or turned into quote lines. Sits beside Save draft.
+  const uploadQuoteButton = (
+    <button
+      type="button"
+      className="btn btn-ghost btn-sm"
+      onClick={() => setExternalQuote(true)}
+      title="Upload a quote PDF you received - send it to the customer as it is, or turn its rows into quote lines"
+    >
+      <FileUp size={14} /> Upload external quote
     </button>
   );
 
@@ -726,6 +866,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   const generatedVersion = quote.generatedVersion ?? latest;
 
   return (
+    <>
     <div className="section" style={{ marginTop: 20 }}>
       <SectionHead icon={<FileSpreadsheet size={13} />} title="Quote" />
 
@@ -758,6 +899,15 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
                     </button>
                   </>
                 ) : null}
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setExternalQuote(true)}
+                  disabled={startingDraft}
+                  title="Upload a quote PDF you received - send it to the customer as it is, or turn its rows into a new quote"
+                >
+                  <FileUp size={14} /> Upload external quote
+                </button>
                 <button type="button" className="btn btn-primary btn-sm" onClick={handleNewQuote} disabled={startingDraft}>
                   <FilePlus size={14} /> {startingDraft ? "Starting…" : "Create new quote"}
                 </button>
@@ -775,8 +925,9 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
             </span>
           </p>
           {editable ? (
-            <span className="save-bar">
+            <span className="save-bar" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
               <span className={`row-meta${dirty ? " is-dirty" : ""}`}>{saveStatus}</span>
+              {uploadQuoteButton}
               {saveButton}
             </span>
           ) : null}
@@ -842,7 +993,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
           </button>
           {SHOW_AI_QUOTE ? (
             <>
-              {/* Proposes the lines from the job details and the catalog; reviewed before anything is added. */}
+              {/* Proposes the lines from the job details and the products; reviewed before anything is added. */}
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -877,7 +1028,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
       ) : null}
       {catalogStatus === "failed" ? (
         <Alert tone="danger" style={{ marginBottom: 12 }}>
-          Could not load the product catalog - try again shortly.
+          Could not load the products - try again shortly.
         </Alert>
       ) : null}
 
@@ -1049,6 +1200,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
       <div className="quote-version-bar">
         {versionsStatus === "loading" && !versions.length ? <LoadingState label="Loading versions…" /> : null}
 
+        {editable ? uploadQuoteButton : null}
         {editable ? saveButton : null}
         {editable ? (
           <button
@@ -1242,6 +1394,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
       {modal ? (
         <ItemModal
           initial={modal.item}
+          unitId={unitId}
           catalogItems={catalogItems}
           catalogLoading={catalogStatus === "loading"}
           onSave={saveItem}
@@ -1268,5 +1421,7 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
         />
       ) : null}
     </div>
+    {renderExternalModal(dirty)}
+    </>
   );
 }

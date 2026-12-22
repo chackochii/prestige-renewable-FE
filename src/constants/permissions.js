@@ -19,15 +19,38 @@ export const PERMISSIONS = {
 
   PROCUREMENT_READ: "procurement.read",
   PROCUREMENT_UPDATE: "procurement.update",
+  CONSTRUCTION_READ: "construction.read",
+  CONSTRUCTION_UPDATE: "construction.update",
+  INVOICING_READ: "invoicing.read",
+  INVOICING_CREATE: "invoicing.create",
+  INVOICING_UPDATE: "invoicing.update",
   PROCUREMENT_APPROVE: "procurement.approve",
+  WARRANTY_UPDATE: "warranty.update",
 
   ADMIN_CREATE: "admin.create",
   ADMIN_READ: "admin.read",
   ADMIN_UPDATE: "admin.update",
   ADMIN_DELETE: "admin.delete",
   ADMIN_APPROVE: "admin.approve",
+  ADMIN_EXPORT: "admin.export", // Excel export of the unit's jobs (Control Centre → Export)
 
   DASHBOARDS_READ: "dashboards.read",
+
+  // Inventory: products and stock, warehouses, write-offs, purchase orders.
+  INVENTORY_CREATE: "inventory.create",
+  INVENTORY_READ: "inventory.read",
+  INVENTORY_UPDATE: "inventory.update",
+  INVENTORY_DELETE: "inventory.delete",
+  INVENTORY_APPROVE: "inventory.approve",
+  // Prices, suppliers and categories (shared with the equipment price list).
+  EQUIPMENT_UPDATE: "equipment.update",
+  PRICING_COST_READ: "pricing.cost.read",
+
+  // Marketing: campaigns (made by the Google Ads sync), their approval and the sync.
+  MARKETING_READ: "marketing.read",
+  MARKETING_UPDATE: "marketing.update",
+  MARKETING_DELETE: "marketing.delete",
+  MARKETING_APPROVE: "marketing.approve",
 
   // Admin → AI skills: the proposal skill, its reference files and calculator settings.
   SKILLS_MANAGE: "skills.manage",
@@ -42,6 +65,8 @@ export const PAGE_CODES = {
   PIPELINE: "pipeline",
   PROPOSALS: "proposals",
   MARKETING: "marketing",
+  INVENTORY: "inventory",
+  PURCHASING: "purchasing", // the Procurement page: purchase orders (code differs: "procurement" is Product Allocation)
   APPROVALS: "approvals",
   PROCUREMENT: "procurement",
   CONSTRUCTION: "construction",

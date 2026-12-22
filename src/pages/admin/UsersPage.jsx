@@ -28,11 +28,10 @@ export default function UsersPage() {
   const { items, status, error, query } = useAppSelector((s) => s.employee);
   const { notify } = useNotifications();
   const [search, setSearch] = useState("");
-  const [allUnits, setAllUnits] = useState(false);
   const [editing, setEditing] = useState(null); // null | "new" | user
   const [deleting, setDeleting] = useState(null);
 
-  const wanted = useMemo(() => (allUnits && isSuperAdmin ? { allUnits: true } : { businessUnitId: unitId }), [allUnits, isSuperAdmin, unitId]);
+  const wanted = useMemo(() => ({ businessUnitId: unitId }), [unitId]);
   const loaded = JSON.stringify(query) === JSON.stringify(wanted);
 
   useEffect(() => {
@@ -100,13 +99,7 @@ export default function UsersPage() {
 
       <div className="toolbar">
         <input className="search" placeholder="Search name, email or title" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search users" />
-        {isSuperAdmin ? (
-          <label className="check" style={{ margin: 0 }}>
-            <input type="checkbox" checked={allUnits} onChange={(e) => setAllUnits(e.target.checked)} /> Show users from all units
-          </label>
-        ) : (
-          <span className="row-meta">Showing users in {unit?.name}</span>
-        )}
+        <span className="row-meta">Showing users in {unit?.name}</span>
       </div>
 
       {error ? (

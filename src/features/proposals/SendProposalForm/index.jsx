@@ -18,7 +18,7 @@ import Field from "@/components/Field";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import { formatDate } from "@/helpers/dateTimeHelpers";
-import { invoicePreviewUrl, isEnergyProposalVersion } from "@/helpers/invoice";
+import { invoicePreviewUrl, isEnergyProposalVersion, isUploadedQuoteVersion } from "@/helpers/invoice";
 import { DEFAULT_MESSAGE, openPendingTab } from "@/helpers/proposals";
 import { getErrorMessage } from "@/services/api/client";
 import { sendProposal } from "@/services/api/proposalsApi";
@@ -60,7 +60,7 @@ const versionLabel = (version, sentAs) =>
   [
     `v${version.version}`,
     // A final Solar + BESS proposal goes in the commercial proposal template; anything else is the manual quote.
-    isEnergyProposalVersion(version) ? "Solar + BESS proposal" : "Quote",
+    isEnergyProposalVersion(version) ? "Solar + BESS proposal" : isUploadedQuoteVersion(version) ? "Uploaded quote" : "Quote",
     version.quoteNumber,
     version.grandTotal !== null && version.grandTotal !== undefined ? formatCurrency(version.grandTotal, { withCents: true }) : null,
     `saved ${formatDate(version.createdAt)}`,

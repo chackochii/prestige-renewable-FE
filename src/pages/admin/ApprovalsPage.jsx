@@ -28,7 +28,7 @@ import { useAppDispatch, useAppSelector } from "@/store";
 // The summary cards: each filters the table to its jobs (the API's `filter`); `count` is its key in the API's counts.
 const CARDS = [
   { key: "in_progress", label: "In Progress", count: "pending", hint: "Waiting on an authority, lender or customer", icon: Hourglass },
-  { key: "ready", label: "Ready for Procurement", count: "ready", hint: "Ready to send", hintTone: "success", icon: CircleCheck },
+  { key: "ready", label: "Ready for Product Allocation", count: "ready", hint: "Ready to send", hintTone: "success", icon: CircleCheck },
   { key: "rejected", label: "Rejected", count: "rejected", hint: "Needs a decision", hintTone: "danger", icon: CircleX },
   { key: "overdue", label: "Overdue", count: "overdue", hint: "Past the stage time limit", hintTone: "danger", icon: AlarmClock },
 ];
@@ -62,7 +62,7 @@ export default function ApprovalsPage() {
 
   return (
     <>
-      <PageHeader title={APPROVALS_STAGE.label} description="Track the approvals each job needs. When all are complete, send the job to Procurement." />
+      <PageHeader title={APPROVALS_STAGE.label} description="Track the approvals each job needs. When all are complete, send the job to Product Allocation." />
 
       <div className="stats">
         {CARDS.map((card) => {

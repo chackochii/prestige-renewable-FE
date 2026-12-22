@@ -153,7 +153,7 @@ export function exitBlockers(job) {
 export function approvalStatus(job) {
   // Past approvals: sent, unless an approval has failed since.
   if (reviewNeeded(job)) return { key: "review", label: "Approval Review Needed", tone: "warning" };
-  if (Number(job?.stage) > 5) return { key: "sent", label: "Sent to Procurement", tone: "success" };
+  if (Number(job?.stage) > 5) return { key: "sent", label: "Sent to Product Allocation", tone: "success" };
   // The module header badge, checked in priority order (UAT exit logic, Oct 2026).
   const failed = approvalItems(job).filter((item) => approvalGroup(item) === "failed").length;
   if (failed) return { key: "rejected", label: failed === 1 ? "Approval Rejected" : `Approvals Rejected (${failed})`, tone: "danger" };
@@ -162,7 +162,7 @@ export function approvalStatus(job) {
   if (job?.lifecycle === "On Hold" || job?.onHold) return { key: "on_hold", label: "On Hold", tone: "neutral" };
   const progress = approvalProgress(job);
   if (progress.done < progress.total) return { key: "in_progress", label: `Approvals In Progress (${progress.label})`, tone: "info" };
-  return { key: "ready", label: "Ready for Procurement", tone: "success" };
+  return { key: "ready", label: "Ready for Product Allocation", tone: "success" };
 }
 
 /** "3 of 5 Complete": the approvals on the job in the Complete group (approved, with conditions, exempt, not applicable), out of all of them. */

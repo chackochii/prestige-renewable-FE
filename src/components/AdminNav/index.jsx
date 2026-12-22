@@ -1,6 +1,7 @@
 // Pills linking the administration screens.
 
 import { NavLink } from "react-router-dom";
+import { PERMISSIONS } from "@/constants/permissions";
 import { useAuth } from "@/hooks/useAuth";
 
 const LINKS = [
@@ -9,14 +10,17 @@ const LINKS = [
   { to: "/admin/pages", label: "Pages" },
   { to: "/admin/settings", label: "Unit settings" },
   { to: "/admin/connections", label: "Lead connections" },
+  { to: "/admin/suppliers", label: "Suppliers" },
+  { to: "/admin/crews", label: "Crews" },
   { to: "/admin/skills", label: "AI skills" },
+  { to: "/admin/export", label: "Export", permission: PERMISSIONS.ADMIN_EXPORT },
 ];
 
 export default function AdminNav() {
-  const { isSuperAdmin } = useAuth();
+  const { isSuperAdmin, hasPermission } = useAuth();
   return (
     <div className="segmented" style={{ marginBottom: 24 }}>
-      {LINKS.map((link) => (
+      {LINKS.filter((link) => !link.permission || hasPermission(link.permission)).map((link) => (
         <NavLink
           key={link.to}
           to={link.to}
@@ -40,12 +44,6 @@ export default function AdminNav() {
             className={({ isActive }) => (isActive ? "active" : "")}
           >
             DNSP networks
-          </NavLink>
-          <NavLink
-            to="/superadmin/catalog"
-            className={({ isActive }) => (isActive ? "active" : "")}
-          >
-            Quote catalog
           </NavLink>
         </>
       ) : null}

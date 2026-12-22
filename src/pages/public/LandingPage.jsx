@@ -26,7 +26,7 @@ const PROCESS = [
   { label: "Procurement & Delivery", hint: "Material sourcing & logistics" },
   { label: "Construction", hint: "On-site build & commissioning" },
   { label: "Invoicing & Payments", hint: "Financial close-out & billing" },
-  { label: "Warranty Registration", hint: "Certificate issue & logging" },
+  { label: "Close", hint: "Final checks & job finished" },
   { label: "Referrals & Feedback", hint: "Client review & advocacy" },
   { label: "DLP, O&M Period", hint: "Defects liability & maintenance" },
 ];

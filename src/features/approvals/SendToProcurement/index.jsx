@@ -36,7 +36,7 @@ export default function SendToProcurement({ job, onSend, canSend = false }) {
 
   return (
     <>
-      <span title={blockers.length ? blockers.join("\n") : "Send this job to Procurement"}>
+      <span title={blockers.length ? blockers.join("\n") : "Send this job to Product Allocation"}>
         <button
           type="button"
           className="btn btn-primary btn-sm"
@@ -51,7 +51,7 @@ export default function SendToProcurement({ job, onSend, canSend = false }) {
       </span>
       {open ? (
         <Modal
-          title="Send to Procurement"
+          title="Send to Product Allocation"
           confirmClose={false}
           onClose={() => setOpen(false)}
           actions={
@@ -67,7 +67,7 @@ export default function SendToProcurement({ job, onSend, canSend = false }) {
         >
           {conditions.length ? (
             <>
-              <p style={{ marginTop: 0 }}>These approvals were given with conditions. They will be shown on the Procurement and Installation screens.</p>
+              <p style={{ marginTop: 0 }}>These approvals were given with conditions. They will be shown on the Product Allocation and Installation screens.</p>
               <div className="list-stack" style={{ marginBottom: 12 }}>
                 {conditions.map((entry) => (
                   <div className="list-row" key={entry.key} style={{ alignItems: "flex-start" }}>
@@ -82,7 +82,7 @@ export default function SendToProcurement({ job, onSend, canSend = false }) {
               </label>
             </>
           ) : null}
-          <Alert tone="info">Send this job to Procurement? Approvals will become read-only.</Alert>
+          <Alert tone="info">Send this job to Product Allocation? Approvals will become read-only.</Alert>
         </Modal>
       ) : null}
     </>

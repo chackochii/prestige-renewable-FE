@@ -69,6 +69,9 @@ export function emptyLeadForm() {
     // No default: the lead source is an explicit choice ("Select lead source").
     leadSource: "",
     leadSourceDetails: "",
+    // The marketing campaign the lead came from — approved campaigns only (Marketing page).
+    campaignId: "",
+    campaignName: "",
     referrerId: "",
     // The referrer as typed. When it matches a registered referrer, referrerId links it too.
     referrerName: "",
@@ -160,6 +163,9 @@ export function leadToForm(opp) {
     customerBudget: str(opp.customerBudget),
     leadSource: str(opp.leadSource) || "internal",
     leadSourceDetails: str(opp.leadSourceDetails),
+    campaignId: str(opp.campaignId),
+    // Kept to label a campaign that is no longer offered (closed since).
+    campaignName: str(opp.campaign?.name),
     referrerId: str(opp.referrerId),
     referrerName: str(opp.referrerName) || str(opp.referrer?.organisation),
     involvementTier: str(opp.involvementTier) || "lead_only",
@@ -333,6 +339,7 @@ export function formToPayload(form) {
     businessOffers: trim(form.businessOffers),
     customerBudget: numberOrNull(form.customerBudget),
     leadSourceDetails: trim(form.leadSourceDetails),
+    campaignId: idOrNull(form.campaignId),
     // Owner discounts moved out of lead capture — passed back untouched so
     // anything already recorded against the job survives a save here.
     hasOwnerDiscount: Boolean(form.hasOwnerDiscount),

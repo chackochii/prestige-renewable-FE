@@ -1,7 +1,7 @@
 
 // Referrers: external introducers and the opportunities they own.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Users } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
@@ -10,13 +10,17 @@ import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
 import Alert from "@/components/Alert";
+import Pagination from "@/components/Pagination";
+import { PAGE_SIZE } from "@/helpers/pagination";
 import { oppTitle } from "@/helpers/opportunity";
 import { commissionTiersFor } from "@/features/leads/leadSourceOptions";
 import { formatCurrency, formatPercent } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchReferrers } from "@/slices/referralsSlice";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
-import { useOpportunities } from "@/hooks/useOpportunities";
+import { usePageParam } from "@/hooks/usePageParam";
+import { listOpportunities } from "@/services/api/leadsApi";
+import { getErrorMessage } from "@/services/api/client";
 
 function commissionFor(opp, tiers) {
   const tier = tiers.find((t) => t.key === opp.involvementTier) || tiers[0];
@@ -24,18 +28,42 @@ function commissionFor(opp, tiers) {
   return { tier, basis, amount: Math.round(basis * Number(tier?.rate || 0) * 100) / 100 };
 }
 
+/** Every referred record of the unit, so the commission totals cover all of them. */
+function useReferred(unitId) {
+  const [state, setState] = useState({ unitId: null, items: [], error: "" });
+  useEffect(() => {
+    if (!unitId) return undefined;
+    let alive = true;
+    const loadAll = async () => {
+      const items = [];
+      for (let page = 1; ; page += 1) {
+        const r = await listOpportunities({ businessUnitId: unitId, referred: 1, page, pageSize: 200 });
+        items.push(...r.items);
+        if (!alive || !r.items.length || items.length >= r.total) return items;
+      }
+    };
+    loadAll()
+      .then((items) => alive && setState({ unitId, items, error: "" }))
+      .catch((err) => alive && setState({ unitId, items: [], error: getErrorMessage(err, "Could not load the referred leads.") }));
+    return () => {
+      alive = false;
+    };
+  }, [unitId]);
+  const ready = state.unitId === unitId;
+  return { items: ready ? state.items : [], error: ready ? state.error : "", ready };
+}
+
 export default function ReferralsPage() {
   const dispatch = useAppDispatch();
-  const { unit } = useBusinessUnit();
+  const { unit, unitId } = useBusinessUnit();
   const { items: referrers, status, error } = useAppSelector((s) => s.referrals);
-  const { items: opportunities, ready } = useOpportunities({});
+  const { items: introduced, error: referredError, ready } = useReferred(unitId);
+  const [page, setPage] = usePageParam(String(unitId ?? ""));
   const tiers = commissionTiersFor(unit);
 
   useEffect(() => {
     dispatch(fetchReferrers({ status: "all" }));
   }, [dispatch]);
-
-  const introduced = opportunities.filter((o) => o.referrerId);
 
   return (
     <>
@@ -45,6 +73,7 @@ export default function ReferralsPage() {
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
+      {referredError ? <Alert tone="danger">{referredError}</Alert> : null}
 
       <Card title="Referrer network" icon={<Users size={16} />}>
         {status === "loading" && referrers.length === 0 ? (
@@ -100,7 +129,7 @@ export default function ReferralsPage() {
                 </tr>
               </thead>
               <tbody>
-                {introduced.map((o) => {
+                {introduced.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((o) => {
                   const r = referrers.find((x) => x.id === o.referrerId);
                   const c = commissionFor(o, tiers);
                   return (
@@ -122,6 +151,7 @@ export default function ReferralsPage() {
             </table>
           </div>
         )}
+        <Pagination page={page} total={introduced.length} pageSize={PAGE_SIZE} onPageChange={setPage} noun="leads" loading={!ready} />
       </div>
     </>
   );

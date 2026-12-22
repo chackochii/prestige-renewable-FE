@@ -44,6 +44,7 @@ import {
 } from "@/constants/estimationInput";
 import { TECHNICAL_GROUP } from "@/helpers/leadChecklist";
 import { isAutomatedSource } from "@/features/leads/leadFormModel";
+import { useCampaignOptions } from "@/hooks/useCampaignOptions";
 import { isBlank } from "@/utils/validators";
 import ChecklistRow from "./ChecklistRow";
 
@@ -161,6 +162,12 @@ export default function LeadForm({
 }) {
   const err = (field) => errors[field];
   const hasSalesperson = !isBlank(form.salespersonId) && showChecklist;
+  // Approved marketing campaigns; a campaign the lead already carries stays listed after it stops being offered.
+  const approvedCampaigns = useCampaignOptions();
+  const campaignChoices =
+    !isBlank(form.campaignId) && !approvedCampaigns.some((c) => String(c.id) === String(form.campaignId))
+      ? [...approvedCampaigns, { id: Number(form.campaignId), name: `${form.campaignName || `Campaign #${form.campaignId}`} (no longer offered)` }]
+      : approvedCampaigns;
   const [tab, setTab] = useState("customer");
   // The checklist and the decision need an owner before they mean anything;
   // requests do not, so they stay reachable on an unassigned lead.
@@ -543,6 +550,21 @@ export default function LeadForm({
                         onChange={(e) => set("leadSourceDetails", e.target.value)}
                         placeholder="Who referred, or where this lead came from"
                       />
+                    </Field>
+                  </div>
+                ) : null}
+                {campaignChoices.length ? (
+                  <div style={{ marginTop: 10 }}>
+                    <Field label="Campaign" hint="the marketing campaign this lead came from" error={err("campaignId")}>
+                      <select value={form.campaignId} disabled={disabled} onChange={(e) => set("campaignId", e.target.value)}>
+                        <option value="">No campaign</option>
+                        {campaignChoices.map((c) => (
+                          <option key={c.id} value={String(c.id)}>
+                            {c.name}
+                            {c.platformLabel && c.platform !== "manual" ? ` · ${c.platformLabel}` : ""}
+                          </option>
+                        ))}
+                      </select>
                     </Field>
                   </div>
                 ) : null}

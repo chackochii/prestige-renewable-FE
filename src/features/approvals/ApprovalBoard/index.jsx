@@ -150,7 +150,7 @@ export default function ApprovalBoard({ job, canEdit = false, lapseOnly = false,
         <EmptyState
           icon={<ClipboardList size={26} strokeWidth={1.5} />}
           title="No approvals marked as required"
-          body="Sales or estimation tick the approvals a job needs before it gets here. Add any this job does need under Other Approvals above, or send it to procurement if there are none."
+          body="Sales or estimation tick the approvals a job needs before it gets here. Add any this job does need under Other Approvals above, or send it to product allocation if there are none."
         />
       )}
     </>

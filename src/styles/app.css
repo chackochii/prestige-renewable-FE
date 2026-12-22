@@ -275,6 +275,34 @@
   .field textarea {
     cursor: text;
   }
+  /* One shape for every search box, dropdown and text field. Safari draws
+     its own native select and search box (different height, radius and
+     arrow) unless the native look is switched off, so it is switched off and
+     the arrow is drawn here; the height comes from one line-height + padding
+     so Safari and Chrome agree. */
+  .search, .select, .table td select, .field select,
+  .field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]) {
+    -webkit-appearance: none; appearance: none; box-sizing: border-box; line-height: 1.4; min-height: calc(13.5px * var(--text-scale) * 1.4 + 20px); margin: 0;
+  }
+  .select, .table td select, .field select {
+    background-image: var(--chevron); background-repeat: no-repeat; background-position: right 12px center; background-size: 15px; padding-right: 36px; text-overflow: ellipsis; cursor: pointer;
+  }
+  .table td select { border: 1px solid var(--line-strong); background-color: var(--surface); border-radius: 7px; padding: 9px 36px 9px 12px; font: inherit; color: var(--ink); width: 100%; }
+  .search::-webkit-search-decoration, .search::-webkit-search-cancel-button { -webkit-appearance: none; }
+  /* A text field set straight in a table cell (serial numbers, extra items) has no .field around it, so it gets the same look here - Safari otherwise draws it with no border. */
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]) {
+    border: 1px solid var(--line-strong); background-color: var(--surface); border-radius: 7px; padding: 9px 12px; font-family: inherit; font-size: calc(13.5px * var(--text-scale));
+    color: var(--ink); outline: none; width: 100%; cursor: text; -webkit-appearance: none; appearance: none; box-sizing: border-box; line-height: 1.4;
+    min-height: calc(13.5px * var(--text-scale) * 1.4 + 20px); margin: 0; transition: border-color var(--fast), box-shadow var(--fast);
+  }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"])::placeholder { color: var(--hint); opacity: 0.8; }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not(:disabled):hover { border-color: var(--hint); }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .table td input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):disabled { opacity: 0.6; cursor: not-allowed; background-color: var(--surface-2); }
+  .table td input[type="date"] { display: block; -webkit-min-logical-width: 100%; }
+  .field input[type="date"], .field input[type="time"], .field input[type="datetime-local"], .field input[type="month"] { display: block; -webkit-min-logical-width: 100%; }
+  /* The unit switcher keeps its own look. */
+  .unit-switch select { -webkit-appearance: menulist; appearance: menulist; min-height: 0; background-image: none; padding: 0; cursor: pointer; }
   .search::placeholder, .field input::placeholder, .field textarea::placeholder { color: var(--hint); opacity: 0.8; }
   .search { max-width: 280px; }
   .select { width: auto; }
@@ -282,7 +310,7 @@
   .search:focus, .select:focus, .field input:not([type="checkbox"]):not([type="radio"]):focus, .field select:focus, .field textarea:focus {
     border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-glow);
   }
-  .field input:disabled, .field select:disabled, .field textarea:disabled { opacity: 0.6; cursor: not-allowed; background: var(--surface-2); }
+  .field input:disabled, .field select:disabled, .field textarea:disabled { opacity: 0.6; cursor: not-allowed; background-color: var(--surface-2); }
   .field { display: flex; flex-direction: column; gap: 6px; }
   .field > label { font-size: calc(12.5px * var(--text-scale)); font-weight: 500; letter-spacing: 0.01em; color: var(--ink-soft); }
   .field .hint { font-size: calc(12px * var(--text-scale)); color: var(--muted); font-weight: 400; }
@@ -293,7 +321,7 @@
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
   }
-  .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--danger); background: var(--danger-bg); }
+  .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--danger); background-color: var(--danger-bg); }
   .input-with-action { position: relative; display: flex; align-items: center; }
   .input-with-action input { padding-right: 42px; }
   .input-action {
@@ -794,8 +822,13 @@
   }
 
   /* SearchSelect: a select you can type into. */
-  .search-select { position: relative; }
+  .search-select { position: relative; min-width: 0; }
+  /* Safari draws its own field chrome and zooms small inputs; Chrome is steadier but share one look. */
+  .search-select input { width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; font-family: inherit; }
+  .search-select input::-webkit-search-cancel-button { -webkit-appearance: none; }
+  .search-select-list { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   .search-select-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); max-height: 240px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: var(--shadow-lift); }
+  .search-select-list.is-floating { position: fixed; right: auto; z-index: 100; }
   .search-select-list li { padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: calc(14px * var(--text-scale)); color: var(--ink); }
   .search-select-list li.is-active { background: var(--surface-2); }
   .search-select-list li.is-selected { font-weight: 700; color: var(--brand-2); }
@@ -1431,3 +1464,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .unit-logo { background: #fff; padding: 4px 8px; border-radius: 8px; }
 }
+
+/* Rows and badges ease into their new state instead of jumping when a whole-job action lands. */
+.table tbody td, .badge { transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { .table tbody td, .badge { transition: none; } }

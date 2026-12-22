@@ -1,5 +1,6 @@
-// Lead inbox: leads the ad platforms (Meta, Google Ads) delivered to this
-// business unit, waiting for sales to convert or reject them. 12 to a page,
+// Lead inbox: leads the ad platforms (Meta, Google Ads) and the ServiceM8
+// online booking form delivered to this business unit, waiting for sales to
+// convert or reject them. 12 to a page,
 // newest first; the tab, source filter, search and page live in the URL.
 
 import { useCallback, useEffect, useState } from "react";
@@ -13,7 +14,10 @@ import Pagination from "@/components/Pagination";
 import Alert from "@/components/Alert";
 import Tabs from "@/components/Tabs";
 import InboundLeadReviewModal from "@/features/leads/InboundLeadReviewModal";
-import { AUTOMATED_LEAD_SOURCES } from "@/features/leads/leadSourceOptions";
+import {
+  AUTOMATED_LEAD_SOURCES,
+  leadSourceTone,
+} from "@/features/leads/leadSourceOptions";
 import { PERMISSIONS } from "@/constants/permissions";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { PAGE_SIZE } from "@/helpers/pagination";
@@ -197,9 +201,7 @@ export default function LeadInboxPage() {
                     </td>
                     <td data-label="Contact">{contactOf(lead)}</td>
                     <td data-label="Source">
-                      <Badge
-                        tone={lead.source === "meta_ads" ? "info" : "gold"}
-                      >
+                      <Badge tone={leadSourceTone(lead.source)}>
                         {lead.sourceLabel}
                       </Badge>
                       <div className="row-meta">

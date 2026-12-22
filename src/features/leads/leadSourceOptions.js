@@ -28,7 +28,6 @@ export const MANUAL_LEAD_SOURCES = [
 export const AUTOMATED_LEAD_SOURCES = [
   { key: "google_ads", label: "Google Ads" },
   { key: "meta_ads", label: "Meta Ads" },
-  { key: "linkedin_ads", label: "LinkedIn Ads" },
   { key: "servicem8", label: "ServiceM8" },
 ];
 
@@ -36,6 +35,13 @@ export const LEAD_SOURCES = [...MANUAL_LEAD_SOURCES, ...AUTOMATED_LEAD_SOURCES];
 
 export function leadSourceLabel(key) {
   return LEAD_SOURCES.find((s) => s.key === key)?.label || key || "-";
+}
+
+/** Badge tone an automated source (or connection platform) is shown in. */
+export function leadSourceTone(key) {
+  if (key === "meta_ads") return "info";
+  if (key === "servicem8") return "success";
+  return "gold";
 }
 
 // Fallback referrer commission tiers when a unit has no commissionTiers config.

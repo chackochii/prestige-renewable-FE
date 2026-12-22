@@ -442,7 +442,7 @@ export default function RequestDetail({ request: opened, onClose, timeZone }) {
         {/* ---- An approval request: the decision, or the approver's form ---- */}
         {request.kind === "approval" && canApprove(request, user) ? (
           <div className="decision-card" style={{ marginTop: 18 }}>
-            <Field label="Notes" hint="required to reject - the requester and the procurement approvals tab show this">
+            <Field label="Notes" hint="required to reject - the requester and the product allocation approvals tab show this">
               <textarea rows={3} value={approvalNote} onChange={(e) => setApprovalNote(e.target.value)} />
             </Field>
             <div className="decision-actions" style={{ marginTop: 12, display: "flex", gap: 8 }}>

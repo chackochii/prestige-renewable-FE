@@ -1,13 +1,10 @@
-// The pipeline stages, matching prestige-be (Opportunity.stage 1–9) and named
-// for the process chart: Leads & Marketing, Estimation, Proposals, Approvals,
-// Procurement & Delivery, Construction, Invoicing & Payments, DLP/O&M. Stage 4
-// (Sales closure) is retired: a client accepting the proposal sends the job
-// straight to Approvals, as the Sydpro process chart has it. Numbers are never
-// reused, so stage ids stay 1–9 with 4 simply absent.
+// The pipeline stages, matching prestige-be (Opportunity.stage) and named for
+// the process chart: Leads & Marketing, Estimation, Proposals, Approvals,
+// Procurement & Delivery, Construction, Close. Stage numbers are never
+// reused, so 4, 8, 10 and 11 are simply absent: a client accepting the proposal
+// sends the job straight to Approvals (4), and invoicing (8), referrals (10)
+// and DLP/O&M (11) are worked from their own sidebar pages, not as stages.
 //
-// Warranty registration, referrals & feedback and the DLP/O&M period are the
-// last three stages as well as modules of their own in the sidebar: the
-// module is where that team works, the stage is where the job has got to.
 // Business units may disable stages via config (enabledStages); disabled
 // stages are skipped, never renumbered.
 
@@ -40,13 +37,13 @@ export const STAGES = [
     key: "approvals",
     short: "Approvals",
     label: "Approvals",
-    description: "Gather the approvals this job needs, such as council, network, finance or rebate, before it moves to Procurement.",
+    description: "Gather the approvals this job needs, such as council, network, finance or rebate, before it moves to Product Allocation.",
   },
   {
     id: 6,
     key: "procurement",
-    short: "Procurement",
-    label: "Procurement & Delivery",
+    short: "Product Allocation",
+    label: "Product Allocation",
     description: "Purchase orders raised and delivery dates confirmed so site windows line up with what is arriving.",
   },
   {
@@ -57,37 +54,16 @@ export const STAGES = [
     description: "Pre-start, materials, installation and commissioning sub-stages signed off on site.",
   },
   {
-    id: 8,
-    key: "billing",
-    short: "Invoicing",
-    label: "Invoicing & Payments",
-    description: "Milestone billing requests reconciled against tax invoices and payments recorded from accounting.",
-  },
-  {
     id: 9,
     key: "warranty",
-    short: "Warranty",
-    label: "Warranty Registration",
-    description: "Warranty certificates issued and logged against the installed equipment.",
-  },
-  {
-    id: 10,
-    key: "referrals",
-    short: "Referrals",
-    label: "Referrals & Feedback",
-    description: "The client's review captured and any referral they make recorded against the job.",
-  },
-  {
-    id: 11,
-    key: "dlp_om",
-    short: "DLP / O&M",
-    label: "DLP, O&M Period",
-    description: "Defects liability and ongoing maintenance run out; the record is closed at the end of it.",
+    short: "Close",
+    label: "Close",
+    description: "Final checks: paid in full and the client has their documents. Finish the job once every item is done.",
   },
 ];
 
 export const FIRST_STAGE = 1;
-export const LAST_STAGE = 11;
+export const LAST_STAGE = 9;
 
 // The Lead Board holds Leads to Approvals; a job moves to the Jobs Board when it reaches Procurement.
 export const LEAD_BOARD_LAST_STAGE = 5;
@@ -95,8 +71,9 @@ export const LEAD_BOARD_LAST_STAGE = 5;
 /** The board a record at `stage` sits on: "/leads" (the Lead Board) or "/pipeline" (the Jobs Board). */
 export const boardPathFor = (stage) => (Number(stage) <= LEAD_BOARD_LAST_STAGE ? "/leads" : "/pipeline");
 
-// A record still at retired stage 4 was already won, so it reads as Approvals.
-const RETIRED_TO = { 4: 5 };
+// Where a record still at a retired stage reads as sitting: 4 was already won, so
+// Approvals; 8, 10 and 11 were past Construction, so Close.
+const RETIRED_TO = { 4: 5, 8: 9, 10: 9, 11: 9 };
 
 export function stageById(id) {
   const n = RETIRED_TO[Number(id)] ?? Number(id);

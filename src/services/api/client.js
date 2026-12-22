@@ -72,9 +72,21 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+// A call that asked for a file (responseType "blob") gets a refusal as a Blob too: read its message.
+async function readBlobError(error) {
+  const body = error?.response?.data;
+  if (typeof Blob === "undefined" || !(body instanceof Blob) || !String(body.type).includes("json")) return;
+  try {
+    error.response.data = JSON.parse(await body.text());
+  } catch {
+    // Not JSON after all: the generic message is used.
+  }
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    await readBlobError(error);
     const status = error.response?.status;
     const apiError = toApiError(error);
     // A public route's refusal is about the link (expired, already answered),
