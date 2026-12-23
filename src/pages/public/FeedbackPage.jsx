@@ -6,7 +6,7 @@ import { useParams } from "react-router-dom";
 import Alert from "@/components/Alert";
 import LoadingState from "@/components/LoadingState";
 import FeedbackFields from "@/features/closeout/FeedbackFields";
-import { EMPTY_FEEDBACK, feedbackComplete } from "@/constants/feedback";
+import { EMPTY_FEEDBACK, feedbackAnswers, feedbackComplete } from "@/constants/feedback";
 import { unitLogo } from "@/helpers/brand";
 import { getErrorMessage } from "@/services/api/client";
 import { getPublicFeedback, submitPublicFeedback } from "@/services/api/closeoutApi";
@@ -34,7 +34,7 @@ export default function FeedbackPage() {
     setBusy(true);
     setSendError("");
     try {
-      await submitPublicFeedback(token, answers);
+      await submitPublicFeedback(token, feedbackAnswers(answers));
       setSent(true);
     } catch (err) {
       setSendError(getErrorMessage(err, "Your feedback could not be sent. Please try again."));

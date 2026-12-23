@@ -28,6 +28,7 @@ import InspectionReportView from "@/features/collaboration/InspectionReportView"
 import { siteVisitLink } from "@/features/collaboration/siteVisitLink";
 import { formatDate, fromDateTimeInputs, toDateTimeInputs } from "@/helpers/dateTimeHelpers";
 import { isBlank } from "@/utils/validators";
+import { isHeicFile, isImageFile } from "@/helpers/imageFile";
 
 const errText = (err, fallback) => (typeof err === "string" ? err : err?.message || fallback);
 const asList = (value) => (Array.isArray(value) ? value : []);
@@ -383,7 +384,7 @@ export default function SiteVisitTaskForm({ request, people = [], onSave, onDele
             <div className="site-photo-grid">
               {photos.map((file) => {
                 const slot = asList(task?.requestedDocuments).find((d) => d.key === file.documentKey);
-                const isImage = /\.(png|jpe?g|gif|webp|heic|avif)$/i.test(file.filename || "") || slot?.type === "image";
+                const isImage = isImageFile({ filename: file.filename }) || (slot?.type === "image" && !isHeicFile({ filename: file.filename }));
                 return (
                   <figure key={file.id} className="site-photo">
                     <FileLink

@@ -26,7 +26,7 @@ function withLineNames(variations) {
 }
 
 /** `onChange` gets the new list of { description, amount }. */
-export default function FinalExtras({ jobId, value, onChange, disabled }) {
+export default function FinalExtras({ jobId, value, onChange, onUncharged, disabled }) {
   const [site, setSite] = useState(null); // { variations, photos, bills }
   const [error, setError] = useState("");
   const [description, setDescription] = useState("");
@@ -48,6 +48,12 @@ export default function FinalExtras({ jobId, value, onChange, disabled }) {
   }, [jobId]);
 
   const lineOf = (text) => value.find((e) => e.description === text);
+
+  // Tells the schedule how many of the job's variations are not on this invoice, so it can say so beside the final stage.
+  const uncharged = site ? site.variations.filter((v) => !value.some((e) => e.description === v.description)).length : 0;
+  useEffect(() => {
+    onUncharged?.(uncharged);
+  }, [uncharged, onUncharged]);
   const manual = value.filter((e) => !site?.variations.some((v) => v.description === e.description));
 
   const priceOf = (v) => lineOf(v.description)?.amount ?? prices[v.id] ?? (Number(v.amount) || "");
@@ -111,7 +117,7 @@ export default function FinalExtras({ jobId, value, onChange, disabled }) {
                 </div>
               </div>
               <div className="field" style={{ width: 140, margin: 0 }}>
-                <NumberInput value={price} onChange={(next) => reprice(v, next)} min={0} step="0.01" placeholder="Price ($)" disabled={disabled} />
+                <NumberInput value={price} onChange={(next) => reprice(v, next)} min={0} step="0.01" placeholder="Price ($ inc GST)" disabled={disabled} />
               </div>
             </div>
           );

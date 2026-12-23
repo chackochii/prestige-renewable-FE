@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isImageFile } from "@/helpers/imageFile";
+import { isHeicFile, isImageFile } from "@/helpers/imageFile";
 
 describe("isImageFile", () => {
   it("opens photos in the viewer", () => {
@@ -13,5 +13,13 @@ describe("isImageFile", () => {
   });
   it("does not try to show HEIC, which browsers cannot draw", () => {
     expect(isImageFile({ mime: "image/heic" })).toBe(false);
+  });
+});
+
+describe("isHeicFile", () => {
+  it("spots iPhone photos by type or by name", () => {
+    expect(isHeicFile({ mime: "image/heic" })).toBe(true);
+    expect(isHeicFile({ filename: "IMG_0001.HEIF" })).toBe(true);
+    expect(isHeicFile({ filename: "photo.jpg" })).toBe(false);
   });
 });

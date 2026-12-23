@@ -57,7 +57,8 @@ const store = (key, value) => {
   }
 };
 
-const describe = (label, percent, extras) => `${label} (${percent}% of contract)${extras.length ? " plus variations" : ""}`.slice(0, 255);
+const describe = (label, percent, extras) =>
+  (percent > 0 ? `${label} (${percent}% of contract)${extras.length ? " plus variations" : ""}` : `${label} (variations and extras)`).slice(0, 255);
 
 export default function JobSchedule({ job, unit, payments, canCreate, canUpdate, onAction, onBack, onError, onNotice }) {
   const dispatch = useAppDispatch();
@@ -77,6 +78,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   const [gstRatePct, setGstRatePct] = useState(() => jobPayments[0]?.gstRatePct ?? 10);
   const [drafts, setDrafts] = useState({}); // stage key → { percent?, dueAt? } typed and not yet saved
   const [busy, setBusy] = useState(null);
+  const [unchargedVariations, setUnchargedVariations] = useState(0); // variations from Construction not on the final invoice yet
 
   // Ask the server for the plan again whenever this job's invoices change (raised, changed, cancelled, paid ...).
   const invoicesSignature = jobPayments.map((p) => `${p.id}:${p.status}:${p.amountInc}:${p.milestone}:${p.notes ?? ""}`).join("|");
@@ -108,12 +110,16 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   const received = round2(rows.reduce((sum, r) => sum + (r.payment?.received || 0), 0));
   const billedExtras = round2(rows.reduce((sum, r) => sum + (r.payment ? sumAmounts(r.extras) : 0), 0));
   const scheduled = scheduledPercent(rows);
+  const firstOpenKey = rows.find((r) => !r.payment)?.key;
   const extrasChanged = finalPayment && writeExtras(extras) !== writeExtras(readExtras(finalPayment.notes));
   const clampPercent = (value) => Math.min(100, Math.max(0, round2(value)));
 
   const overContract = (base, exceptKey) =>
     round2(rows.reduce((sum, r) => sum + (r.payment && r.key !== exceptKey ? r.base : 0), 0) + base) > contract + 0.01;
   const roomLeft = (exceptKey) => Math.max(0, round2(contract - rows.reduce((sum, r) => sum + (r.payment && r.key !== exceptKey ? r.base : 0), 0)));
+
+  // A stage still to raise at 0% because the other stages already cover the whole price (100% billed up front).
+  const nothingToBill = (row) => !row.payment && !(Number(row.percent) > 0) && scheduledPercent(rows.filter((r) => r.key !== row.key)) >= 99.99;
 
   // What is wrong with a row's share and due date, if anything - shown beside the boxes, and it holds the buttons back.
   const problemsOf = (row) => {
@@ -126,12 +132,16 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
         if (typed === "" || !Number.isFinite(Number(typed)) || Number(typed) < 0.01 || Number(typed) > 100) share = "An invoice's share is between 0.01% and 100%. Cancel the invoice to remove it.";
         else if (overContract(round2((contract * clampPercent(typed)) / 100), row.key)) share = `Only ${money(roomLeft(row.key))} is left to invoice. Lower the share.`;
       }
+      // An invoice for the extras alone needs at least one extra left on it.
+      if (!share && row.key === finalKey && !(row.base > 0.004) && !(sumAmounts(extras) >= 0.01)) share = "This invoice is for extras only, so it needs at least one. Cancel the invoice to remove it.";
     } else if (typed !== undefined) {
       share = shareProblem(rows, row.key, typed);
     }
     // A stage with no share yet is not an error, just not ready: said quietly under the box, and it cannot be raised.
+    // The final stage is the exception when it carries extras: it can be raised for the extras alone.
     let hint = "";
-    if (!share && !row.payment && !(Number(percent) > 0)) hint = roomLeft(row.key) <= 0.005 ? "The whole accepted value is already invoiced." : `Give ${row.label} a share above 0% to raise it.`;
+    const extrasOnly = row.key === finalKey && extras.length > 0;
+    if (!share && !row.payment && !(Number(percent) > 0) && !extrasOnly) hint = nothingToBill(row) ? `Nothing to bill on ${row.label}: the other stages already cover the whole price.${row.key === finalKey ? " Add a variation or extra below to raise it for the extras alone." : ""}` : `Give ${row.label} a share above 0% to raise it.`;
     if (!share && !row.payment && overContract(round2((contract * clampPercent(percent)) / 100), row.key)) share = `Only ${money(roomLeft(row.key))} is left to invoice.`;
     const due = row.payment ? (dueTyped === undefined ? "" : dueDateProblem(dueTyped, row.payment.dueAt || "")) : dueDateProblem(dueTyped ?? dateFromToday(7));
     return { share, hint, due, any: Boolean(share || hint || due) };
@@ -143,6 +153,12 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
     if (typed === undefined || row.payment) return;
     if (shareProblem(rows, row.key, typed)) return; // the problem stays beside the box until the share is fixed
     savePlanTo(rebalance(plan, rows, row.key, round2(typed)), row.key);
+    clearDraft(row.key);
+  };
+
+  /** Bill the whole accepted price on this stage (the first one still to raise): the later stages drop to 0%. */
+  const billInFull = (row) => {
+    savePlanTo(rebalance(plan, rows, row.key, 100), row.key);
     clearDraft(row.key);
   };
 
@@ -267,7 +283,8 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
       >
         {rows.map((row) => {
           const { payment } = row;
-          const status = STATUS_META[payment?.status || "planned"];
+          const idle = nothingToBill(row) && !(row.key === finalKey && extras.length > 0);
+          const status = idle ? { label: "Nothing to bill", tone: "neutral" } : STATUS_META[payment?.status || "planned"];
           const planned = plan.find((m) => m.key === row.key);
           const typed = drafts[row.key]?.percent;
           const shareLocked = payment ? !canUpdate || payment.received > 0 || !contract : !canCreate;
@@ -281,7 +298,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
           const nameTyped = drafts[row.key]?.label;
           const nameError = nameTyped !== undefined ? stageNameProblem(nameTyped, plan, row.key) : "";
           return (
-            <div key={row.key} style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 16, marginBottom: 12 }}>
+            <div key={row.key} style={{ border: "1px solid var(--line)", borderRadius: 12, padding: 16, marginBottom: 12, opacity: idle ? 0.6 : 1 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
                 <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                   {planned && !payment && row.key.startsWith("stage-") ? (
@@ -328,6 +345,11 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
                 </div>
               </div>
 
+              {row.key === finalKey && unchargedVariations > 0 && (!payment || canUpdate) ? (
+                <Alert tone="info">
+                  {unchargedVariations} variation{unchargedVariations === 1 ? "" : "s"} from Construction {unchargedVariations === 1 ? "is" : "are"} not on this invoice yet. Tick {unchargedVariations === 1 ? "it" : "them"} under Variations &amp; extras below to charge {unchargedVariations === 1 ? "it" : "them"}.
+                </Alert>
+              ) : null}
               {lines.length ? (
                 <p className="row-meta" style={{ marginBottom: 0 }}>
                   Includes extras: {lines.map((l) => `${l.description} ${money(l.amount)}`).join(", ")}
@@ -354,7 +376,12 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
               ) : null}
 
               <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
-                <div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {!payment && canCreate && row.key === firstOpenKey && !rows.some((r) => r.payment) && Number(typed ?? row.percent) < 100 && row.key !== finalKey ? (
+                    <button type="button" className="btn btn-ghost btn-sm" disabled={Boolean(busy)} onClick={() => billInFull(row)}>
+                      <ReceiptText size={14} /> Bill 100% in one invoice
+                    </button>
+                  ) : null}
                   {!payment && planned && row.key !== finalKey ? (
                     <button type="button" className="btn btn-ghost btn-sm" onClick={() => savePlanTo(rebalance(plan, rows, row.key, 0).filter((m) => m.key !== row.key))}>
                       <Trash2 size={14} /> Remove stage
@@ -388,9 +415,9 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
 
       <Card title="Variations & extras on the final payment" icon={<Plus size={16} />} style={{ marginTop: 20 }}>
         <p className="lede" style={{ marginBottom: 14 }}>
-          Optional. Add what changed on site to the final payment - the crew&apos;s photos and bills are shown as proof.
+          Optional. Add what changed on site to the final payment - the crew&apos;s photos and bills are shown as proof. Prices include GST: the customer pays exactly what you enter. If the whole price was billed up front, the final payment can still be raised for the extras alone.
         </p>
-        <FinalExtras jobId={job.id} value={extras} onChange={changeExtras} disabled={finalPayment ? !canUpdate : !canCreate} />
+        <FinalExtras jobId={job.id} value={extras} onChange={changeExtras} onUncharged={setUnchargedVariations} disabled={finalPayment ? !canUpdate : !canCreate} />
         {extrasChanged && canUpdate ? <Alert tone="info">Press Save changes on the final payment above to put this on its invoice.</Alert> : null}
       </Card>
     </>

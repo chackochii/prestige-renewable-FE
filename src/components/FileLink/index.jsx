@@ -4,6 +4,7 @@
 // a new tab from the right-click menu still works.
 //
 //   <FileLink file={file} files={allFilesInThisList} className="row-title">{file.filename}</FileLink>
+//   <FileLink file={file} download>…</FileLink>   a save link: never opens the viewer
 
 import { isImageFile } from "@/helpers/imageFile";
 import { useImageViewer } from "@/hooks/useImageViewer";
@@ -12,11 +13,12 @@ const nameOf = (f) => f.filename || f.name || "Image";
 const imageOf = (f) => ({ name: nameOf(f), src: f.url });
 const viewable = (f) => Boolean(f?.url) && isImageFile({ mime: f.mime || f.contentType, type: f.type, filename: f.filename, name: f.name });
 
-export default function FileLink({ file, files, children, onClick, ...rest }) {
+export default function FileLink({ file, files, children, onClick, download, ...rest }) {
   const { show, viewer } = useImageViewer();
-  if (!file?.url || !viewable(file)) {
+  // `download` marks a link that is there to save the file, so it is never taken into the viewer.
+  if (!file?.url || download || !viewable(file)) {
     return (
-      <a href={file?.url} target="_blank" rel="noreferrer" onClick={onClick} {...rest}>
+      <a href={file?.url} target="_blank" rel="noreferrer" onClick={onClick} {...(download ? { download: true } : {})} {...rest}>
         {children}
       </a>
     );

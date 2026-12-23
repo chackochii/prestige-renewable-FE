@@ -9,7 +9,9 @@ import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { getPriceList } from "@/services/api/inventoryApi";
 import { logout } from "./authSlice";
 
-const initialState = { items: [], unitId: null, status: "idle", error: null, refreshing: false, fetchedAt: 0 };
+// requestId: the request whose answer is wanted. A reply from any other (a unit left behind, a screen
+// closed, a sign-out in between) is dropped rather than overwriting what is on screen.
+const initialState = { items: [], unitId: null, status: "idle", error: null, refreshing: false, fetchedAt: 0, requestId: null };
 
 export const fetchPriceList = createAsyncThunk(
   "priceList/fetch",
@@ -46,14 +48,17 @@ const priceListSlice = createSlice({
         state.refreshing = true;
         state.error = null;
         state.unitId = unitId;
+        state.requestId = action.meta.requestId;
       })
       .addCase(fetchPriceList.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.requestId) return; // not the list now wanted
         state.status = "succeeded";
         state.items = action.payload || [];
         state.refreshing = false;
         state.fetchedAt = Date.now();
       })
       .addCase(fetchPriceList.rejected, (state, action) => {
+        if (action.meta.requestId !== state.requestId) return;
         // A quiet refresh that fails keeps the list that is on screen; only a first load shows the failure.
         state.status = state.items.length ? "succeeded" : "failed";
         state.error = action.payload ?? "Could not load the products.";

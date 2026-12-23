@@ -33,9 +33,9 @@ describe("signing out", () => {
     sessionStorage.setItem("anything", "1");
   });
 
-  it("empties the browser's storage, keeping only the device's theme", () => {
+  it("empties the browser's storage, keeping only the device's theme and unbilled invoice extras", () => {
     clearSession("tok-A");
-    expect(keysOf(localStorage)).toEqual(["prestige.theme"]);
+    expect(keysOf(localStorage).sort()).toEqual(["invoice-extras:9", "prestige.theme"]);
     expect(sessionStorage.length).toBe(0);
     expect(loadSession()).toBeNull();
   });

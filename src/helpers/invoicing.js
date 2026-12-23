@@ -96,15 +96,50 @@ export function buildSchedule(contract, plan, payments) {
 export const scheduledPercent = (rows) => round2(rows.reduce((sum, r) => sum + r.percent, 0));
 
 /**
- * The plan with one stage set to `percent`. The last other stage still to be
- * raised takes up the difference, so the schedule stays at 100%.
+ * `amount` percent shared equally between `rows`: Map(key -> percent). The cents that do not divide go to the
+ * last one (30% over two stages is 15% and 15%). The server does the same sum.
  */
+export function shareEqually(rows, amount) {
+  const shares = new Map();
+  if (!rows.length) return shares;
+  const each = Math.floor((amount / rows.length) * 100) / 100;
+  rows.forEach((row, index) => shares.set(row.key, index === rows.length - 1 ? round2(amount - each * (rows.length - 1)) : each));
+  return shares;
+}
+
+/**
+ * What each stage still to be raised ends up with when `key` is set to `percent`. The stages before it keep their
+ * shares, it keeps what was typed (never more than is left), and the stages after it share the rest equally:
+ * 70% on the first of three leaves 15% and 15%. When it is the last stage to raise, the one before it takes the
+ * difference. → { shares: Map(key -> percent), left, balancer }
+ */
+function spread(rows, key, percent) {
+  const left = Math.max(0, round2(100 - rows.reduce((sum, r) => sum + (r.payment ? r.percent : 0), 0)));
+  const open = rows.filter((r) => !r.payment);
+  const at = open.findIndex((r) => r.key === key);
+  const shares = new Map();
+  let remaining = left;
+  const take = (row) => {
+    const got = Math.min(row.key === key ? percent : row.percent, remaining);
+    shares.set(row.key, got);
+    remaining = round2(remaining - got);
+  };
+  let balancer = null;
+  if (at >= 0 && at < open.length - 1) {
+    open.slice(0, at + 1).forEach(take);
+    shareEqually(open.slice(at + 1), remaining).forEach((got, k) => shares.set(k, got));
+  } else {
+    balancer = [...open].reverse().find((r) => r.key !== key) ?? null;
+    open.filter((r) => r !== balancer).forEach(take);
+    if (balancer) shares.set(balancer.key, remaining);
+  }
+  return { shares, left, balancer };
+}
+
+/** The plan with one stage set to `percent` and the stages still to be raised shared out as `spread` says, so it stays at 100%. */
 export function rebalance(plan, rows, key, percent) {
-  const next = plan.map((m) => (m.key === key ? { ...m, percent } : m));
-  const balancer = [...rows].reverse().find((r) => !r.payment && r.key !== key);
-  if (!balancer) return next;
-  const others = rows.reduce((sum, r) => sum + (r.key === balancer.key ? 0 : r.key === key ? percent : r.percent), 0);
-  return next.map((m) => (m.key === balancer.key ? { ...m, percent: Math.max(0, round2(100 - others)) } : m));
+  const { shares } = spread(rows, key, percent);
+  return plan.map((m) => (m.key === key && !shares.has(key) ? { ...m, percent } : shares.has(m.key) ? { ...m, percent: shares.get(m.key) } : m));
 }
 
 /** The next invoice number of a job: INV-<job>-<n>, skipping any number the job's invoices already carry. */
@@ -227,28 +262,19 @@ export function receiptProblems({ amount, paidAt, file }, { maxAmount = null, fi
 }
 
 /**
- * Why a share typed on a stage not yet raised cannot be kept, or "". Mirrors the server: between 0 and 100; an
- * open stage cannot take more than is left once what is invoiced is taken off; and the last other open stage,
- * which takes up the difference, must not be left with nothing.
+ * Why a share typed on a stage not yet raised cannot be kept, or "". Mirrors the server: between 0 and 100; a
+ * stage cannot take more than is left once what is invoiced and the stages before it are taken off; and a last
+ * stage still to raise has to take whatever is left. Later stages may end up at 0% (100% billed first).
  */
 export function shareProblem(rows, key, typed) {
   if (typed === "" || typed == null || !Number.isFinite(Number(typed))) return "Enter a share between 0% and 100%.";
   const percent = round2(typed);
   if (percent < 0 || percent > 100) return "A share is between 0% and 100%.";
-  const left = Math.max(0, round2(100 - rows.reduce((sum, r) => sum + (r.payment ? r.percent : 0), 0)));
-  const open = rows.filter((r) => !r.payment);
-  const balancer = [...open].reverse().find((r) => r.key !== key);
-  let remaining = left;
-  let kept = percent;
-  for (const row of open) {
-    if (row === balancer) continue;
-    const take = Math.min(row.key === key ? percent : row.percent, remaining);
-    if (row.key === key) kept = take;
-    remaining = round2(remaining - take);
-  }
+  const { shares, left } = spread(rows, key, percent);
+  const kept = shares.get(key) ?? percent;
   const label = rows.find((r) => r.key === key)?.label ?? "this stage";
   if (Math.abs(kept - percent) > 0.005) return `Only ${kept}% is left to invoice for ${label}. Lower another stage's share first.`;
-  if (balancer && left > 0 && remaining <= 0) return `Nothing would be left for ${balancer.label}. Lower another stage's share.`;
-  if (!balancer && left > 0 && Math.abs(percent - left) > 0.02) return `The last stage has to take what is left: ${left}%.`;
+  const open = rows.filter((r) => !r.payment);
+  if (open.length === 1 && open[0].key === key && left > 0 && Math.abs(percent - left) > 0.02) return `The last stage has to take what is left: ${left}%.`;
   return "";
 }

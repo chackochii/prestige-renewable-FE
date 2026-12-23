@@ -8,7 +8,7 @@ import Field from "@/components/Field";
 import SendToClient from "@/components/SendToClient";
 import FeedbackFields from "@/features/closeout/FeedbackFields";
 import { COMPANY } from "@/constants/proposalTerms";
-import { EMPTY_FEEDBACK, RECOMMEND_OPTIONS, STAR_QUESTIONS, feedbackComplete } from "@/constants/feedback";
+import { EMPTY_FEEDBACK, RECOMMEND_OPTIONS, STAR_QUESTIONS, feedbackAnswers, feedbackComplete } from "@/constants/feedback";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { getErrorMessage } from "@/services/api/client";
 import { getFeedbackLink, recordFeedback, sendFeedbackForm } from "@/services/api/closeoutApi";
@@ -42,7 +42,7 @@ function Answers({ response, timeZone }) {
             </Alert>
           ) : null}
           <p className="row-meta">{response.allowTestimonial ? "May be quoted as a testimonial." : "Not to be quoted."}</p>
-          {response.referrals?.length ? (
+          {response.willRefer !== "no" && response.referrals?.length ? (
             <div style={{ marginTop: 10 }}>
               <strong>Referrals shared ({response.referrals.length})</strong>
               <div className="list-stack" style={{ marginTop: 6 }}>
@@ -93,7 +93,7 @@ export default function FeedbackSection({ opp, unit, feedback, canWork, onSaved,
     setBusy(true);
     setError("");
     try {
-      onSaved(await recordFeedback(opp.id, form.declined ? { declined: true, comments: form.comments } : { ...form, declined: false }));
+      onSaved(await recordFeedback(opp.id, form.declined ? { declined: true, comments: form.comments } : { ...feedbackAnswers(form), declined: false }));
       setForm(null);
     } catch (err) {
       setError(getErrorMessage(err));

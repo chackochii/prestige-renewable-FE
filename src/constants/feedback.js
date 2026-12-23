@@ -48,3 +48,9 @@ export const referralsComplete = (value) =>
   value.willRefer !== "yes" || ((value.referrals ?? []).length > 0 && value.referrals.every((p) => !referralProblem(p)) && Boolean(value.referralConsent));
 
 export const feedbackComplete = (value) => value.rating > 0 && Boolean(value.recommend) && referralsComplete(value);
+
+/**
+ * The answers as they are sent. Referral details are only sent when the client said yes: someone who typed a
+ * friend's name, then chose "No thanks", has not agreed to share it.
+ */
+export const feedbackAnswers = (value) => (value.willRefer === "yes" ? value : { ...value, referrals: [], referralConsent: false });

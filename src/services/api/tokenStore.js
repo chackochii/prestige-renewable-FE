@@ -11,6 +11,13 @@ const UNIT_KEY = "prestige.unit";
 // holds nothing about a person, and losing it would flash the wrong theme.
 const KEPT_ON_SIGN_OUT = ["prestige.theme"];
 
+// Extras added to a job's final invoice before it is raised exist only in this
+// browser. They are job amounts and descriptions, nothing about a person, and
+// losing them at sign-out (or when a session runs out) would change what the
+// customer is billed. Once an invoice carries them the server holds the record.
+const KEPT_PREFIXES_ON_SIGN_OUT = ["invoice-extras:"];
+const keptOnSignOut = (key) => KEPT_ON_SIGN_OUT.includes(key) || KEPT_PREFIXES_ON_SIGN_OUT.some((prefix) => key.startsWith(prefix));
+
 /** The storage key the session lives under — the store listens for other tabs changing it. */
 export const SESSION_STORAGE_KEY = SESSION_KEY;
 
@@ -44,16 +51,17 @@ export function saveSession(session) {
 
 /**
  * Empties this browser's storage: every localStorage key (except the device's
- * theme) and all of sessionStorage. The app keeps customer details in there —
- * unsaved lead drafts, site-visit drafts, invoice extras and bank details — and
- * the next person on this browser must not find any of it.
+ * theme and the job amounts in KEPT_PREFIXES_ON_SIGN_OUT) and all of
+ * sessionStorage. The app keeps customer details in there — unsaved lead
+ * drafts, site-visit drafts and bank details — and the next person on this
+ * browser must not find any of it.
  */
 export function clearBrowserData() {
   try {
     const keys = [];
     for (let i = 0; i < localStorage.length; i += 1) {
       const key = localStorage.key(i);
-      if (key && !KEPT_ON_SIGN_OUT.includes(key)) keys.push(key);
+      if (key && !keptOnSignOut(key)) keys.push(key);
     }
     // Collected first: removing while walking the keys shifts their indexes.
     keys.forEach((key) => localStorage.removeItem(key));

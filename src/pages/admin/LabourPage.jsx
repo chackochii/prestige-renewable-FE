@@ -2,7 +2,7 @@
 // design, an electrician's time). The quote's item picker offers exactly this list,
 // so no service is added from the quote any more. Items are quoted, never stocked.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Wrench } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
@@ -35,17 +35,21 @@ export default function LabourPage() {
   const [busyId, setBusyId] = useState(null);
   const [actionError, setActionError] = useState("");
 
-  useEffect(() => {
-    let alive = true;
-    listLabourCategories()
-      .then((list) => alive && setCategories(list))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
+  const [categoriesError, setCategoriesError] = useState("");
+  const loadCategories = useCallback(() => {
+    setCategoriesError("");
+    return listLabourCategories()
+      .then(setCategories)
+      .catch((err) => setCategoriesError(getErrorMessage(err, "Could not load the categories.")));
   }, []);
+  useEffect(() => {
+    loadCategories();
+  }, [loadCategories]);
 
+  // Each search, filter or page change asks again; only the newest answer is shown, so a slow older one cannot overwrite it.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     setState((s) => ({ ...s, loading: true, error: "" }));
     try {
       const result = await listLabourItems({
@@ -55,8 +59,10 @@ export default function LabourPage() {
         page,
         pageSize: PAGE_SIZE,
       });
+      if (mine !== latest.current) return;
       setState({ items: result.items, total: result.total, loading: false, error: "" });
     } catch (err) {
+      if (mine !== latest.current) return;
       setState((s) => ({ ...s, loading: false, error: getErrorMessage(err, "Could not load the list.") }));
     }
   }, [categoryId, term, removed, page]);
@@ -89,7 +95,7 @@ export default function LabourPage() {
         description="The priced list of labour and other services. The quote's item picker offers this list, so add an item here once and quote it on any job."
         actions={
           canCreate ? (
-            <button type="button" className="btn btn-primary" onClick={() => setEditing({ new: true })}>
+            <button type="button" className="btn btn-primary" disabled={!categories.length} title={!categories.length ? "The categories have not loaded" : undefined} onClick={() => setEditing({ new: true })}>
               <Plus size={16} /> Add item
             </button>
           ) : null
@@ -111,6 +117,14 @@ export default function LabourPage() {
         </select>
       </div>
 
+      {categoriesError ? (
+        <Alert tone="danger">
+          {categoriesError}{" "}
+          <button type="button" className="btn btn-sm btn-ghost" onClick={loadCategories}>
+            Try again
+          </button>
+        </Alert>
+      ) : null}
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {actionError ? <Alert tone="danger">{actionError}</Alert> : null}
 

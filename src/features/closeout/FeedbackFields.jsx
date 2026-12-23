@@ -29,7 +29,13 @@ function Stars({ label, value, onChange }) {
 function Referrals({ value, set }) {
   const people = value.referrals ?? [];
   const [touched, setTouched] = useState(false);
-  const choose = (willRefer) => set({ willRefer, ...(willRefer === "yes" && !people.length ? { referrals: [{ ...EMPTY_REFERRAL }] } : {}) });
+  // "No thanks" forgets anything already typed: it must not be sent, or shown, as shared.
+  const choose = (willRefer) =>
+    set({
+      willRefer,
+      ...(willRefer === "yes" && !people.length ? { referrals: [{ ...EMPTY_REFERRAL }] } : {}),
+      ...(willRefer === "no" ? { referrals: [], referralConsent: false } : {}),
+    });
   const change = (i, patch) => set({ referrals: people.map((p, at) => (at === i ? { ...p, ...patch } : p)) });
   return (
     <div style={{ marginTop: 18, paddingTop: 14, borderTop: "1px solid var(--line)" }}>

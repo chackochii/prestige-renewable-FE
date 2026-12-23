@@ -100,7 +100,7 @@ export default function RequestResponseCard({ request, user, timeZone, onOpen })
                 <span className={`rr-value${files.length ? "" : " is-missing"}`}>
                   {files.length ? (
                     files.map((file) => (
-                      <FileLink key={file.id} file={file} files={files} className="rr-file">
+                      <FileLink key={file.id} file={file} files={files} download className="rr-file">
                         <Paperclip size={12} /> {file.filename} <Download size={12} />
                       </FileLink>
                     ))

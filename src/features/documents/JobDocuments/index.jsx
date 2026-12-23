@@ -22,6 +22,7 @@ import { formatDate } from "@/helpers/dateTimeHelpers";
 import { viewerImageOf } from "@/helpers/viewerImages";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchOpportunityAttachments } from "@/slices/leadsSlice";
+import { isImageFile } from "@/helpers/imageFile";
 
 /** The attachment categories prestige-be files documents under, in the order a job collects them. */
 const CATEGORIES = [
@@ -37,7 +38,8 @@ const CATEGORIES = [
   { key: "other", label: "Other documents" },
 ];
 
-const isImage = (file) => /^image\//.test(file.mime || "") || /\.(png|jpe?g|gif|webp|heic|avif|bmp)$/i.test(file.filename || "");
+// The same test the viewer uses, so a thumbnail is only drawn for a picture it can open (HEIC is a plain link).
+const isImage = (file) => isImageFile({ mime: file.mime, filename: file.filename });
 
 /** "1.4 MB · Jane Smith · 12 Oct 2026 · Estimation" */
 const metaOf = (file, timeZone) =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_FEEDBACK, feedbackComplete, referralProblem, referralsComplete } from "@/constants/feedback";
+import { EMPTY_FEEDBACK, feedbackAnswers, feedbackComplete, referralProblem, referralsComplete } from "@/constants/feedback";
 
 const person = { name: "Sam Lee", phone: "0412 345 678", email: "", note: "" };
 
@@ -34,5 +34,20 @@ describe("feedbackComplete", () => {
     expect(referralsComplete(yes)).toBe(false);
     expect(referralsComplete({ ...yes, referralConsent: true })).toBe(true);
     expect(referralsComplete({ ...yes, referralConsent: true, referrals: [person, { name: "", phone: "" }] })).toBe(false);
+  });
+});
+
+describe("feedbackAnswers", () => {
+  const filled = { ...EMPTY_FEEDBACK, rating: 5, recommend: "yes", referrals: [person], referralConsent: true };
+  it("keeps referrals when the client said yes", () => {
+    expect(feedbackAnswers({ ...filled, willRefer: "yes" }).referrals).toEqual([person]);
+  });
+  it("drops what was typed when the client then said no", () => {
+    const sent = feedbackAnswers({ ...filled, willRefer: "no" });
+    expect(sent.referrals).toEqual([]);
+    expect(sent.referralConsent).toBe(false);
+  });
+  it("sends no referrals when the question was left alone", () => {
+    expect(feedbackAnswers({ ...filled, willRefer: "" }).referrals).toEqual([]);
   });
 });

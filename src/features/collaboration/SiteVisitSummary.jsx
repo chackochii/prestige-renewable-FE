@@ -17,6 +17,7 @@ import { documentTypeLabel, siteVisitStatusMeta, siteVisitTask } from "@/constan
 import { SITE_PHOTOS_KEY, requesterItems } from "@/constants/inspectionReport";
 import InspectionReportView from "@/features/collaboration/InspectionReportView";
 import { formatDate, hasClockTime } from "@/helpers/dateTimeHelpers";
+import { isHeicFile, isImageFile } from "@/helpers/imageFile";
 
 const asList = (value) => (Array.isArray(value) ? value : []);
 
@@ -104,7 +105,7 @@ export default function SiteVisitSummary({ request, timeZone }) {
           <div className="site-photo-grid">
             {photos.map((file) => {
               const slot = documents.find((d) => d.key === file.documentKey);
-              const isImage = /\.(png|jpe?g|gif|webp|heic|avif)$/i.test(file.filename || "") || slot?.type === "image";
+              const isImage = isImageFile({ filename: file.filename }) || (slot?.type === "image" && !isHeicFile({ filename: file.filename }));
               return (
                 <figure key={file.id} className="site-photo">
                   <FileLink file={file} files={photos} title={`Open ${file.filename}`}>
