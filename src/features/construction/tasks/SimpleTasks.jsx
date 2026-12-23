@@ -2,7 +2,7 @@
 // photos. Each gets { opp, t, setT, record, update, canEdit }.
 
 import { useRef, useState } from "react";
-import { FileCheck2, Upload } from "lucide-react";
+import { CheckCheck, FileCheck2, Upload } from "lucide-react";
 import { oppTitle } from "@/helpers/opportunity";
 import Alert from "@/components/Alert";
 import Field from "@/components/Field";
@@ -198,22 +198,43 @@ export function GreenDealPhotosTask({ opp, t, setT, canEdit, record, update }) {
     update((prev) => ({
       tasks: { ...prev.tasks, [taskKey]: { ...prev.tasks[taskKey], photos: (prev.tasks[taskKey]?.photos || []).map((p) => (p.id === id ? { ...p, valid } : p)) } },
     }));
+  // Approve every photo in the given tasks at once (the ones already approved stay approved).
+  const approveAll = (taskKeys) =>
+    update((prev) => ({
+      tasks: {
+        ...prev.tasks,
+        ...Object.fromEntries(taskKeys.map((key) => [key, { ...prev.tasks[key], photos: (prev.tasks[key]?.photos || []).map((p) => (p.valid ? p : { ...p, valid: true })) }])),
+      },
+    }));
   const totals = PHOTO_GROUPS.map((g) => {
     const photos = record.tasks[g.key]?.photos || [];
     return { ...g, photos, approved: photos.filter((p) => p.valid).length };
   });
   const allGood = totals.every((g) => g.photos.length >= PHOTOS_PER_TASK && g.approved === g.photos.length);
+  const toApprove = totals.reduce((sum, g) => sum + g.photos.length - g.approved, 0);
   return (
     <div>
       <ConstructionMaterialsPanel opp={opp} />
       <h4 style={{ margin: "16px 0 6px" }}>Photo check for Green Deal</h4>
-      <p className="row-meta">Each task needs {PHOTOS_PER_TASK} clear photos. Look at every one and approve it.</p>
+      <p className="row-meta">Each task needs {PHOTOS_PER_TASK} clear photos. Look at every one and approve it, or approve a whole task once you have checked them.</p>
+      {canEdit ? (
+        <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} disabled={toApprove === 0} onClick={() => approveAll(PHOTO_GROUPS.map((g) => g.key))}>
+          <CheckCheck size={14} /> Approve all photos{toApprove ? ` (${toApprove})` : ""}
+        </button>
+      ) : null}
       {totals.map((g) => (
         <div key={g.key} style={{ marginTop: 12 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
             <span className="row-title">{g.label}</span>
-            <span className="row-meta">
-              {g.photos.length} of {PHOTOS_PER_TASK} photos · {g.approved} approved
+            <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span className="row-meta">
+                {g.photos.length} of {PHOTOS_PER_TASK} photos · {g.approved} approved
+              </span>
+              {canEdit && g.approved < g.photos.length ? (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => approveAll([g.key])}>
+                  Approve all
+                </button>
+              ) : null}
             </span>
           </div>
           {g.photos.length < PHOTOS_PER_TASK ? <Alert tone="warning">Add {PHOTOS_PER_TASK - g.photos.length} more photo(s) in {g.label}.</Alert> : null}

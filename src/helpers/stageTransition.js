@@ -89,14 +89,14 @@ export function quoteGateItems(quote, versions = []) {
  * What still stops a job leaving procurement (6) or construction (7), read off
  * its procurement record — mirrors prestige-be procurementBlocker and
  * constructionBlocker. Procurement ends once every stocked product line is
- * secured (issued or reserved in full); construction needs the Green Deal job
- * and every construction task done. `openTasks` is the construction screen's own
+ * secured (issued or reserved in full); construction needs every construction
+ * task done (the Green Deal job id is optional). `openTasks` is the construction screen's own
  * live list of those left, which is newer than the one read with the record.
  */
 function procurementGateItems(stage, job, openTasks) {
   if (!job) return ["Open the product allocation record (still loading)"];
   if (stage === 6) return job.summary?.ready ? [] : ["Secure every product line: reserve stock from a warehouse, or request it from Inventory and wait for it to arrive"];
-  const items = job.greenDeal?.created ? [] : ["Job created in Green Deal (record its id)"];
+  const items = [];
   const open = openTasks ?? job.openConstructionTasks ?? [];
   if (open.length) items.push(`Construction tasks to finish: ${open.slice(0, 4).join(", ")}${open.length > 4 ? ` and ${open.length - 4} more` : ""}`);
   return items;

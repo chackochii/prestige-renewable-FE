@@ -38,7 +38,7 @@ const weeksOf = (today, page) => {
 
 export default function CustomerSlotsTask({ opp, unit, t, record, canEdit, job }) {
   const calendar = useCrewCalendar();
-  const { activeCrews: unitCrews, openParts, crewsStatus, calendarStatus } = calendar;
+  const { activeCrews: unitCrews, openParts, heldOf, crewsStatus, calendarStatus } = calendar;
   const ready = crewsStatus === "ready" && calendarStatus === "ready";
   // The crews that have to be free: the ones picked in step 1 (every active crew until one is picked), as the server counts them.
   const pickedKey = crewIdsOf(record.tasks.crew_availability).join(",");
@@ -77,6 +77,8 @@ export default function CustomerSlotsTask({ opp, unit, t, record, canEdit, job }
     return FREE_WORDS[parts.length === 2 ? "full" : parts[0] === "first" ? "first" : "second"];
   };
   const freeOn = (iso) => activeCrews.filter((c) => openParts(c.id, iso, opp.id).length > 0);
+  // The other jobs holding the crews that have to be free, so a day that cannot be ticked says why.
+  const takenBy = (iso) => [...new Set(activeCrews.flatMap((c) => heldOf(c.id, iso).filter((b) => b.id !== opp.id).map((b) => b.number || "another job")))];
 
   const change = async (changes) => {
     setBusy(true);
@@ -134,6 +136,7 @@ export default function CustomerSlotsTask({ opp, unit, t, record, canEdit, job }
             {dates.map((iso) => {
               const past = iso < today;
               const free = freeOn(iso);
+              const taken = past ? [] : takenBy(iso);
               const day = byDate.get(iso);
               const closed = (on, ...times) => busy || past || (!on && times.some((time) => freeIn(iso, time).length === 0));
               const small = { padding: "0 4px", minWidth: 0, justifyContent: "center" };
@@ -143,6 +146,17 @@ export default function CustomerSlotsTask({ opp, unit, t, record, canEdit, job }
                   <div className="row-meta" title={free.map((c) => `${c.name} (${freeWord(c.id, iso)})`).join(", ")}>
                     {free.length ? `${free.length} free` : "No crew free"}
                   </div>
+                  {taken.length ? (
+                    <div className="row-meta" style={{ color: "var(--info)", fontWeight: 600 }} title={`Already booked for ${taken.join(", ")}`}>
+                      Booked:{" "}
+                      {taken.map((number, i) => (
+                        <span key={number} style={{ whiteSpace: "nowrap" }}>
+                          {number}
+                          {i < taken.length - 1 ? ", " : ""}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                   <button
                     type="button"
                     className={`btn btn-sm ${day?.morning && day?.afternoon ? "btn-primary" : "btn-ghost"}`}

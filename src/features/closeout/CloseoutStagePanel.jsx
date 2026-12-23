@@ -11,7 +11,6 @@ import Badge from "@/components/Badge";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import FeedbackSection from "@/features/closeout/FeedbackSection";
-import StageRequestsPanel from "@/features/collaboration/StageRequestsPanel";
 import { PERMISSIONS } from "@/constants/permissions";
 import { stageById } from "@/constants/stages";
 import { formatDate } from "@/helpers/dateTimeHelpers";
@@ -22,7 +21,7 @@ import { finishJob, getCloseout, setCloseoutItem } from "@/services/api/closeout
 const CLOSE_STAGE_ID = 9;
 const messageOf = (err) => err?.response?.data?.message || err?.message || "Something went wrong.";
 
-export default function CloseoutStagePanel({ opp, unit, canEdit = false, onOpenConstruction, onFinished }) {
+export default function CloseoutStagePanel({ opp, unit, onOpenConstruction, onFinished }) {
   const stage = stageById(CLOSE_STAGE_ID);
   const { hasPermission } = useAuth();
   const { notify } = useNotifications();
@@ -174,8 +173,6 @@ export default function CloseoutStagePanel({ opp, unit, canEdit = false, onOpenC
           </button>
         </div>
       ) : null}
-
-      <StageRequestsPanel opp={opp} stage={CLOSE_STAGE_ID} unit={unit} canEdit={canEdit} />
 
       {confirming ? (
         <Modal

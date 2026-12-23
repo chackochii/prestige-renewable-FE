@@ -8,6 +8,7 @@ import { Camera, Trash2 } from "lucide-react";
 import Alert from "@/components/Alert";
 import { useImageViewer } from "@/hooks/useImageViewer";
 import { PHOTOS_PER_TASK } from "@/constants/constructionTasks";
+import { compressImage } from "@/helpers/compressImage";
 import { fetchDocumentBlob } from "@/services/api/leadsApi";
 import { uploadOpportunityAttachment } from "@/slices/leadsSlice";
 import { useAppDispatch } from "@/store";
@@ -78,8 +79,12 @@ export default function TaskPhotos({ opp, t, setT, canEdit, taken = [], max = PH
   const room = max - photos.length;
 
   const add = async (picked) => {
-    const files = [...picked];
-    if (!files.length) return;
+    const picks = [...picked];
+    if (!picks.length) return;
+    setBusy(true);
+    // Each photo is made a smaller file first (one at a time: a big photo is held in memory while it is redrawn).
+    const files = [];
+    for (const pick of picks) files.push(await compressImage(pick));
     const notes = [];
     const accepted = [];
     for (const file of files) {
@@ -88,7 +93,6 @@ export default function TaskPhotos({ opp, t, setT, canEdit, taken = [], max = PH
       else if (accepted.length >= room) notes.push(`${file.name}: only ${max} photos fit here.`);
       else accepted.push(file);
     }
-    setBusy(true);
     const added = [];
     for (const file of accepted) {
       try {

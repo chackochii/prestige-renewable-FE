@@ -369,7 +369,6 @@ export default function OpportunityPage() {
               key={opp.id}
               opp={opp}
               unit={unit}
-              canEdit={canEdit}
               onOpenConstruction={(key) => {
                 setConstructionTab(key);
                 setViewStage(CONSTRUCTION_STAGE_ID);

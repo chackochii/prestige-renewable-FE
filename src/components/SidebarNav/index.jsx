@@ -55,7 +55,7 @@ const ICONS = {
 };
 
 // The sidebar is exactly these pages, in this order (and only the ones this person may open in this
-// business unit). Other registry pages (Costs, Warranty, Referrers, Dashboards) keep their routes but
+// business unit). Other registry pages (Costs, Warranty, Dashboards) keep their routes but
 // are not in the sidebar - add a page's code here to show it.
 const NAV_ORDER = [
   "home",
@@ -71,6 +71,7 @@ const NAV_ORDER = [
   "purchasing",
   "construction",
   "marketing",
+  "referrers",
   "crew-availability",
   "admin",
 ];
@@ -81,6 +82,7 @@ const NAV_LABELS = {
   purchasing: "Procurement",
   labour: "Labour & Service",
   billing: "Invoicing",
+  referrers: "Referrals",
   "crew-availability": "Crew Availability",
   admin: "Control Centre",
 };

@@ -16,6 +16,7 @@ import Field from "@/components/Field";
 import { useImageViewer } from "@/hooks/useImageViewer";
 import LoadingState from "@/components/LoadingState";
 import { unitLogo } from "@/helpers/brand";
+import { compressImage } from "@/helpers/compressImage";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { getErrorMessage } from "@/services/api/client";
 import {
@@ -127,8 +128,12 @@ function useUploads({ token, section, kind, list, taken, max, onList, previews }
   const remove = kind === "photo" ? deleteCrewFormPhoto : deleteCrewFormBill;
 
   const add = async (picked) => {
-    const files = [...picked];
-    if (!files.length) return;
+    const picks = [...picked];
+    if (!picks.length) return;
+    setBusy("Preparing…");
+    // Each photo is made a smaller file first, one at a time; a PDF is left as it is.
+    const files = [];
+    for (const pick of picks) files.push(await compressImage(pick));
     const notes = [];
     const accepted = [];
     for (const file of files) {

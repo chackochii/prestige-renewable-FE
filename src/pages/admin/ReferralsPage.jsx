@@ -1,5 +1,6 @@
 
-// Referrers: external introducers and the opportunities they own.
+// Referrals: the people clients name on their feedback form (and which client named them),
+// then the external introducers and the opportunities they own.
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -14,6 +15,7 @@ import Pagination from "@/components/Pagination";
 import { PAGE_SIZE } from "@/helpers/pagination";
 import { oppTitle } from "@/helpers/opportunity";
 import { commissionTiersFor } from "@/features/leads/leadSourceOptions";
+import ClientReferralsCard from "@/features/referrals/ClientReferralsCard";
 import { formatCurrency, formatPercent } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchReferrers } from "@/slices/referralsSlice";
@@ -68,14 +70,16 @@ export default function ReferralsPage() {
   return (
     <>
       <PageHeader
-        title="Referrers"
-        description="External introducers and the leads they own. Commission is calculated on accepted contract value by involvement tier."
+        title="Referrals"
+        description="People our clients refer to us, then the external introducers and the leads they own. Commission is calculated on accepted contract value by involvement tier."
       />
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {referredError ? <Alert tone="danger">{referredError}</Alert> : null}
 
-      <Card title="Referrer network" icon={<Users size={16} />}>
+      <ClientReferralsCard unitId={unitId} timeZone={unit?.timezone} />
+
+      <Card title="Referrer network" icon={<Users size={16} />} style={{ marginTop: 20 }}>
         {status === "loading" && referrers.length === 0 ? (
           <LoadingState label="Loading referrers…" />
         ) : referrers.length === 0 ? (

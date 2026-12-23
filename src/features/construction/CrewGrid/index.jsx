@@ -8,8 +8,9 @@
 // day and press Enter or Space.
 
 import { useEffect, useRef, useState } from "react";
-import { CalendarOff } from "lucide-react";
+import { Briefcase, CalendarOff } from "lucide-react";
 import { isoDay } from "@/features/construction/tasks/dates";
+import { freeHalves, takenHalves } from "@/helpers/crewBookings";
 
 const BRUSHES = [
   { key: "full", label: "Free all day" },
@@ -39,6 +40,19 @@ const FILL = {
   unavailable: AWAY,
 };
 const EDGE = "1px solid var(--line-strong, rgba(128,128,128,.4))";
+// Time a job has taken: painted over the day's mark, edged in the same blue, so a booked day cannot be mistaken for a free one.
+const BOOKED = "color-mix(in srgb, var(--info) 55%, transparent)";
+const BOOKED_EDGE = "1px solid var(--info)";
+/** The booked halves as a background layer over the day's mark; null when nothing is booked. */
+const bookedLayer = (taken) =>
+  taken.size === 2
+    ? `linear-gradient(${BOOKED}, ${BOOKED})`
+    : taken.has("first")
+      ? `linear-gradient(to right, ${BOOKED} 50%, transparent 50%)`
+      : taken.has("second")
+        ? `linear-gradient(to right, transparent 50%, ${BOOKED} 50%)`
+        : null;
+const PART_WORDS = { full: "all day", first: "morning", second: "afternoon" };
 const WEEKEND = "color-mix(in srgb, var(--muted) 9%, transparent)";
 
 function Swatch({ state, size = 22 }) {
@@ -104,19 +118,14 @@ export default function CrewGrid({
         return group.length ? [{ heading: type }, ...group] : [];
       })
     : crews;
-  // A day marked free all day counts 1, a free half 0.5; leave, not available and unmarked days count 0.
-  const AVAILABLE = {
-    none: 0,
-    full: 1,
-    first: 0.5,
-    second: 0.5,
-    leave: 0,
-    unavailable: 0,
-  };
+  // The halves of a day a crew is still free for: marked free, and not taken by a job.
+  const openHalves = (crewId, day) =>
+    freeHalves(stateOf(crewId, day), heldOf ? heldOf(crewId, day) : []).length;
+  // A day free all day counts 1, a free half 0.5; leave, not available, unmarked and booked time count 0.
   const availableDays = (crewId) =>
-    days.reduce((n, d) => n + AVAILABLE[stateOf(crewId, isoDay(d))], 0);
+    days.reduce((n, d) => n + openHalves(crewId, isoDay(d)) / 2, 0);
   const freeOn = (day) =>
-    crews.filter((c) => AVAILABLE[stateOf(c.id, day)] > 0).length;
+    crews.filter((c) => openHalves(c.id, day) > 0).length;
   const cellSize = { width: 44, height: 34 };
 
   return (
@@ -174,7 +183,11 @@ export default function CrewGrid({
       )}
       {heldOf ? (
         <p className="row-meta" style={{ marginBottom: 6 }}>
-          A dot marks a day the crew is booked on for a job.
+          <span
+            aria-hidden="true"
+            style={{ display: "inline-block", width: 22, height: 14, borderRadius: 4, border: BOOKED_EDGE, background: BOOKED, verticalAlign: "middle", marginRight: 8 }}
+          />
+          <strong>Booked for a job.</strong> The job number is shown, and that time cannot be given to another job.
         </p>
       ) : null}
       {canEdit ? (
@@ -344,7 +357,9 @@ export default function CrewGrid({
                     const state = stateOf(c.id, day);
                     const weekend = d.getDay() === 0 || d.getDay() === 6;
                     const jobs = heldOf ? heldOf(c.id, day) : [];
-                    const booked = jobs.length ? `. Booked: ${jobs.map((b) => `${b.number || "a job"} (${b.part === "full" ? "all day" : b.part === "first" ? "morning" : "afternoon"})`).join(", ")}` : "";
+                    const layer = bookedLayer(takenHalves(jobs));
+                    const tail = jobs.length === 1 ? String(jobs[0].number || "").split("-").pop() : "";
+                    const booked = jobs.length ? `. Booked for ${jobs.map((b) => `${b.number || "a job"} (${PART_WORDS[b.part] ?? b.part})`).join(", ")}` : "";
                     const label = `${c.name}, ${d.toLocaleDateString("en-AU", { weekday: "long", day: "numeric", month: "long" })}: ${LONG[state]}${booked}`;
                     return (
                       <td
@@ -377,21 +392,21 @@ export default function CrewGrid({
                             ...cellSize,
                             display: "grid",
                             placeItems: "center",
-                            border: EDGE,
+                            border: layer ? BOOKED_EDGE : EDGE,
                             borderRadius: 6,
-                            background: FILL[state],
+                            background: layer ? `${layer}, ${FILL[state]}` : FILL[state],
                             color: "var(--ink)",
                             cursor: canEdit ? "pointer" : "default",
                             touchAction: "manipulation",
                           }}
                         >
-                          {state === "unavailable" ? (
+                          {jobs.length ? (
+                            <span aria-hidden="true" style={{ display: "grid", justifyItems: "center", lineHeight: 1, gap: 1 }}>
+                              <Briefcase size={12} />
+                              {tail ? <span style={{ fontSize: "calc(10px * var(--text-scale))", fontWeight: 700 }}>{tail}</span> : null}
+                            </span>
+                          ) : state === "unavailable" ? (
                             <CalendarOff size={14} aria-hidden="true" />
-                          ) : jobs.length ? (
-                            <span
-                              aria-hidden="true"
-                              style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--ink)" }}
-                            />
                           ) : null}
                         </button>
                       </td>

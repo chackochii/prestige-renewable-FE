@@ -119,8 +119,8 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
     });
 
   return (
-    <>
-      <div className="stats" style={{ marginBottom: 16 }}>
+    <div className="alloc">
+      <div className="stats">
         <StatCard label="Product lines" value={job.summary.lines} hint="from the accepted quote" />
         <StatCard label="Secured" value={job.summary.covered} hint="taken from stock in full" hintTone={job.summary.ready ? "success" : undefined} />
         <StatCard label="Requested" value={job.summary.requested} hint="asked of Inventory, or on order" />
@@ -287,7 +287,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
 
       {canEdit ? (
         adding ? (
-          <div className="decision-card" style={{ marginTop: 12 }}>
+          <div className="decision-card alloc-add-form">
             <div className="form-grid">
               <Field label="Product found on site">
                 <select value={draft.productId} onChange={(e) => setDraft({ ...draft, productId: e.target.value })}>
@@ -299,7 +299,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
                   ))}
                 </select>
                 {canCreateProduct ? (
-                  <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 6 }} onClick={() => setCreatingFor("add")}>
+                  <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 10, alignSelf: "flex-start" }} onClick={() => setCreatingFor("add")}>
                     <Plus size={12} /> Not listed? New product
                   </button>
                 ) : null}
@@ -308,7 +308,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
                 <NumberInput value={draft.siteQty} min={0} step={1} onChange={(v) => setDraft({ ...draft, siteQty: v })} />
               </Field>
             </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
               <button type="button" className="btn btn-primary btn-sm" disabled={!draft.productId || !(Number(draft.siteQty) > 0) || Boolean(busy)} onClick={addLine}>
                 Add line
               </button>
@@ -318,7 +318,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
             </div>
           </div>
         ) : (
-          <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 10 }} onClick={() => setAdding(true)}>
+          <button type="button" className="btn btn-ghost btn-sm alloc-add" onClick={() => setAdding(true)}>
             <Plus size={14} /> Add a line found on site
           </button>
         )
@@ -364,6 +364,6 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
         />
       ) : null}
       {creatingFor ? <NewProductDialog unitId={unitId} onClose={() => setCreatingFor(null)} onSaved={onProductCreated} /> : null}
-    </>
+    </div>
   );
 }

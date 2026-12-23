@@ -55,7 +55,7 @@ export default function ProcurementStagePanel({ opp, unit, onMoved }) {
       </div>
       <p className="sub">{stage.description}</p>
       {slaDays !== undefined ? (
-        <p className="lede" style={{ marginBottom: 12 }}>
+        <p className="lede" style={{ marginBottom: 20 }}>
           SLA for this stage in {unit?.name}: {slaDays} day{Number(slaDays) === 1 ? "" : "s"}.
         </p>
       ) : null}
@@ -85,7 +85,7 @@ export default function ProcurementStagePanel({ opp, unit, onMoved }) {
             onSaveBoq={procurement.saveBoq}
           />
           {canProceed ? (
-            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 16 }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, flexWrap: "wrap", marginTop: 28 }}>
               {!job.summary.ready ? <span className="row-meta">Every product line must be secured first.</span> : null}
               <button type="button" className="btn btn-primary" onClick={proceed} disabled={!job.summary.ready}>
                 Proceed to {stageById(nextStage).label}

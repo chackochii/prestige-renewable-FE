@@ -72,6 +72,7 @@ export default function ProcurementPage() {
 
       <Card
         title="Jobs in product allocation"
+        className="alloc-list"
         icon={<PackageSearch size={16} />}
         sub="Pick a job to reserve its materials."
       >

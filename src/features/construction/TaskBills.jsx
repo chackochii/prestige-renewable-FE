@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { FileText, Trash2, Upload } from "lucide-react";
 import Alert from "@/components/Alert";
 import StoredFileLink from "@/components/StoredFileLink";
+import { compressImage } from "@/helpers/compressImage";
 import { uploadOpportunityAttachment } from "@/slices/leadsSlice";
 import { useAppDispatch } from "@/store";
 
@@ -24,7 +25,8 @@ export default function TaskBills({ opp, t, setT, canEdit }) {
     const notes = [];
     const added = [];
     setBusy(true);
-    for (const file of [...picked]) {
+    for (const pick of [...picked]) {
+      const file = await compressImage(pick); // a photo of a bill is made a smaller file; a PDF is left as it is
       if (!okType(file)) notes.push(`${file.name} is not a PDF or photo.`);
       else if (file.size > MAX_BYTES) notes.push(`${file.name} is over 10 MB.`);
       else if ([...bills, ...added].some((b) => b.name === file.name && b.size === file.size)) notes.push(`${file.name} is already uploaded.`);

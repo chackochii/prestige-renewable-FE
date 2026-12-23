@@ -51,7 +51,7 @@ export default function FeedbackPage() {
       {!view && !error ? <LoadingState label="Opening the form…" /> : null}
       {view ? (
         <div className="card card-pad">
-          {logo ? <img src={logo} alt={view.business.name || ""} style={{ maxWidth: 200, maxHeight: 56, marginBottom: 16 }} /> : <strong>{view.business.name}</strong>}
+          <img {...logo} alt={view.business.name || logo.alt} className="unit-logo" style={{ height: 48, maxWidth: "100%", objectFit: "contain", marginBottom: 16 }} />
           <h1 style={{ margin: "8px 0" }}>How did we do?</h1>
           {sent ? (
             <Alert tone="success">Thank you. Your feedback has been sent.</Alert>

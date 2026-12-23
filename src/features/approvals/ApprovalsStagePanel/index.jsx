@@ -9,6 +9,7 @@ import { HandHelping, SquareCheckBig } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import LoadingState from "@/components/LoadingState";
+import Modal from "@/components/Modal";
 import Tabs from "@/components/Tabs";
 import ApprovalWorkflow from "@/features/approvals/ApprovalWorkflow";
 import StageRequestsPanel from "@/features/collaboration/StageRequestsPanel";
@@ -44,6 +45,7 @@ export default function ApprovalsStagePanel({ opp, unit, canEdit = false, onMove
   };
   const canApprove = hasPermission(PERMISSIONS.APPROVALS_UPDATE);
   const [tab, setTab] = useState("approvals");
+  const [confirmingPayment, setConfirmingPayment] = useState(false);
   const {
     job,
     status,
@@ -122,9 +124,10 @@ export default function ApprovalsStagePanel({ opp, unit, canEdit = false, onMove
     }
   };
   // Not paying by finance any more: the finance approval stops applying.
-  const changePaymentMethod = () => {
-    if (window.confirm("Change the payment method from finance? The finance approval will no longer apply to this job."))
-      changeJob({ financeAssistance: "no" }, "Payment method changed - finance no longer applies", "The payment method could not be changed.");
+  const changePaymentMethod = () => setConfirmingPayment(true);
+  const confirmPaymentChange = async () => {
+    setConfirmingPayment(false);
+    await changeJob({ financeAssistance: "no" }, "Payment method changed - finance no longer applies", "The payment method could not be changed.");
   };
   const notThereYet = Number(opp?.stage) < APPROVALS_STAGE.id;
 
@@ -195,6 +198,24 @@ export default function ApprovalsStagePanel({ opp, unit, canEdit = false, onMove
           onDismissSaveError={dismissSaveError}
         />
       )}
+      {confirmingPayment ? (
+        <Modal
+          title="Change payment method"
+          confirmClose={false}
+          body="Change the payment method from finance? The finance approval will no longer apply to this job."
+          onClose={() => setConfirmingPayment(false)}
+          actions={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmingPayment(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-danger" onClick={confirmPaymentChange}>
+                Change payment method
+              </button>
+            </>
+          }
+        />
+      ) : null}
     </div>
   );
 }

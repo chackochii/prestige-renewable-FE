@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { createCrew, deleteCrew, getCrewAvailability, listCrews, setCrewDays, updateCrew } from "@/services/api/crewsApi";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
+import { FREE_PARTS, partsOf } from "@/helpers/crewBookings";
 
 // A day is marked free for the whole day, the first half or the second half, or as leave / not available.
 // Clicking steps through them in this order: not marked → full → first → second → not marked.
@@ -25,10 +26,6 @@ export const NEXT_DAY_STATE = { none: "full", full: "first", first: "second", se
 export const NEXT_BLOCK_STATE = { none: "leave", full: "leave", first: "leave", second: "leave", leave: "unavailable", unavailable: "none" };
 /** Whether the crew is away that day (leave or otherwise unavailable). */
 export const isBlocked = (state) => state === "leave" || state === "unavailable";
-/** The halves of the day a mark leaves free: the morning ("first") and / or the afternoon ("second"). */
-export const FREE_PARTS = { full: ["first", "second"], first: ["first"], second: ["second"] };
-/** The halves a booking part takes. */
-export const partsOf = (part) => (part === "full" ? ["first", "second"] : [part]);
 /** Days saved as busy/booked before this meaning counted as a full day. */
 const normalise = (v) => (v === "busy" || v === "booked" ? "full" : DAY_STATES.includes(v) ? v : "none");
 

@@ -19,6 +19,7 @@ import { Camera, CheckCircle2, ImagePlus, Loader2 } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import { unitLogo } from "@/helpers/brand";
+import { compressImage } from "@/helpers/compressImage";
 import Field from "@/components/Field";
 import FileDropzone from "@/components/FileDropzone";
 import FileLink from "@/components/FileLink";
@@ -211,7 +212,7 @@ export default function SiteVisitPage() {
     setError("");
     try {
       for (const file of files) {
-        await uploadSiteVisitPhoto(token, file, documentKey);
+        await uploadSiteVisitPhoto(token, await compressImage(file), documentKey); // a photo is made a smaller file first; a PDF is left as it is
       }
       // Re-read so what is on screen is what the coordinator will see.
       setTask(await getSiteVisitTask(token));

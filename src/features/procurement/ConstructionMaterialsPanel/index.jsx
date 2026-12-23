@@ -1,5 +1,5 @@
 // Construction's part of the procurement record: the job created in Green Deal.
-// The id has to be recorded before the job can leave construction (prestige-be
+// The id is optional: the job can leave construction without it (prestige-be
 // constructionBlocker). The materials themselves were secured in procurement.
 
 import { useState } from "react";
@@ -42,9 +42,10 @@ export default function ConstructionMaterialsPanel({ opp }) {
             <PackageCheck size={16} />
           </span>
           <h2>Job creation in Green Deal</h2>
+          <Badge tone="neutral">Optional</Badge>
         </div>
       </div>
-      <p className="sub">Create the job in Green Deal and record its id here. It is needed before the job can leave construction.</p>
+      <p className="sub">If you create the job in Green Deal, record its id here. It is optional: the job can move on to Close without it.</p>
       {procurement.status === "failed" && !job ? (
         <Alert tone="danger">{procurement.error || "The job's record could not be loaded."}</Alert>
       ) : !job ? (
@@ -76,7 +77,7 @@ export default function ConstructionMaterialsPanel({ opp }) {
           </div>
         </>
       ) : (
-        <Badge tone="warning">Not created yet</Badge>
+        <Badge tone="neutral">Not recorded</Badge>
       )}
     </div>
   );

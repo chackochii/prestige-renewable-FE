@@ -36,6 +36,7 @@ import SendToProcurement from "@/features/approvals/SendToProcurement";
 import Badge from "@/components/Badge";
 import Card from "@/components/Card";
 import Field from "@/components/Field";
+import Modal from "@/components/Modal";
 import SectionHead from "@/components/SectionHead";
 import Tabs from "@/components/Tabs";
 import ApprovalBoard from "@/features/approvals/ApprovalBoard";
@@ -94,6 +95,7 @@ export default function ApprovalWorkflow({
   const [tab, setTab] = useState("overview");
   // "Other Approvals": one approval from the unit's list (or a named one), added to the job.
   const [addKey, setAddKey] = useState("");
+  const [removing, setRemoving] = useState(null); // { key, label } while the remove confirmation is open
   const [customName, setCustomName] = useState("");
   const [saving, setSaving] = useState(false);
   const [savingChecklist, setSavingChecklist] = useState(false);
@@ -387,10 +389,7 @@ export default function ApprovalWorkflow({
                             aria-label={`Remove ${label}`}
                             title={`Remove ${label}`}
                             disabled={saving}
-                            onClick={async () => {
-                              if (!window.confirm(`Remove ${label} from this job's approvals?`)) return;
-                              if (await saveRequired(requiredKeys.filter((candidate) => candidate !== key))) notify(`${label} removed`);
-                            }}
+                            onClick={() => setRemoving({ key, label })}
                           >
                             <X size={11} />
                           </button>
@@ -512,6 +511,34 @@ export default function ApprovalWorkflow({
           <ProcurementHistory job={job} />
         )}
       </div>
+      {removing ? (
+        <Modal
+          title="Remove approval"
+          confirmClose={false}
+          body={`Remove ${removing.label} from this job's approvals?`}
+          onClose={() => setRemoving(null)}
+          actions={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setRemoving(null)} disabled={saving}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={saving}
+                onClick={async () => {
+                  const { key, label } = removing;
+                  const done = await saveRequired(requiredKeys.filter((candidate) => candidate !== key));
+                  setRemoving(null);
+                  if (done) notify(`${label} removed`);
+                }}
+              >
+                {saving ? "Removing…" : "Remove"}
+              </button>
+            </>
+          }
+        />
+      ) : null}
     </>
   );
 

@@ -52,7 +52,7 @@ export default function ClientDocumentPage() {
       {!view && !error ? <LoadingState label="Opening your document…" /> : null}
       {view ? (
         <div className="card card-pad">
-          {logo ? <img src={logo} alt={view.business.name || ""} style={{ maxWidth: 200, maxHeight: 56, marginBottom: 16 }} /> : <strong>{view.business.name}</strong>}
+          <img {...logo} alt={view.business.name || logo.alt} className="unit-logo" style={{ height: 48, maxWidth: "100%", objectFit: "contain", marginBottom: 16 }} />
           <h1 style={{ margin: "8px 0" }}>Your document</h1>
           <p className="sub">
             {view.business.legalName || view.business.name} has shared this with you for job {view.number}
