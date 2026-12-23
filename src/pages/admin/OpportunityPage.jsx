@@ -187,7 +187,7 @@ export default function OpportunityPage() {
 
       <div className="opp-hero">
         <div>
-          <div className="kicker">{opp.number}</div>
+          <div className="kicker">{opp.jobNumber ? `Job ${opp.jobNumber} · ${opp.number}` : opp.number}</div>
           <h1>{oppTitle(opp)}</h1>
           <div className="meta-row">
             <span>{joinAddress(opp.siteLine1, `${opp.siteSuburb || ""} ${opp.siteState || ""} ${opp.sitePostcode || ""}`.trim()) || "No site yet"}</span>
@@ -205,7 +205,7 @@ export default function OpportunityPage() {
               Delete
             </button>
           ) : null}
-          {/* Approvals has its own way out (Send to Procurement, with its checks and confirmation). */}
+          {/* Approvals has its own way out (Send to Product Allocation, with its checks and confirmation). */}
           {canAdvanceFrom(user, current) && next !== null && opp.lifecycle === "Active" && current !== 5 && !panelHasProceed ? (
             current === 2 ? (
               <button type="button" className="btn btn-primary" onClick={openHandover}>

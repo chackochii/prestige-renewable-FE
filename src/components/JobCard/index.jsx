@@ -2,7 +2,7 @@
 
 import Avatar from "@/components/Avatar";
 import Badge from "@/components/Badge";
-import { oppTitle } from "@/helpers/opportunity";
+import { oppNumberParts, oppTitle } from "@/helpers/opportunity";
 import { daysSince } from "@/helpers/dateTimeHelpers";
 import { jobStatus } from "@/helpers/jobStatus";
 
@@ -12,6 +12,7 @@ export default function JobCard({ opp, owner, userName, draggable, dragging, onD
   const badge = jobStatus(opp, { userName });
   const inStage = daysSince(opp.slaStartedAt || opp.createdAt);
   const title = oppTitle(opp);
+  const numbers = oppNumberParts(opp);
 
   return (
     <div
@@ -35,7 +36,16 @@ export default function JobCard({ opp, owner, userName, draggable, dragging, onD
           </Badge>
         ) : null}
       </div>
-      {opp.number && opp.number !== title ? <div className="kanban-card-company">{opp.number}</div> : null}
+      {numbers.length ? (
+        <div className="kanban-card-company">
+          {numbers.map((n, i) => (
+            <span key={n}>
+              {i ? " · " : ""}
+              <span style={{ whiteSpace: "nowrap" }}>{n}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
       {opp.qualification ? (
         <div className="kanban-card-value-row">
           <span className="kanban-card-pct">{opp.qualification}</span>

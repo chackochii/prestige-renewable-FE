@@ -111,12 +111,13 @@ export default function ConstructionStagePanel({ opp, unit, onOpenTasks, initial
             <Badge tone={STATUS_TONE[statuses[index]]}>{STATUS_LABEL[statuses[index]]}</Badge>
           </div>
           <p className="sub">{tab.description}</p>
+          {/* First on the tab: the coordinator sends the form to the crew lead before anything is filled in here. */}
+          {CREW_FORM_TABS.includes(tab.key) ? <CrewFormPanel key={tab.key} tab={tab} defs={defs} opp={opp} record={record} canEdit={canEdit} job={job} /> : null}
           {tab.key === "prestart" ? (
             <PreStartPack defs={defs} opp={opp} unit={unit} record={record} update={update} canEdit={canEdit} job={job} />
           ) : (
             defs.map((def) => <TaskSection key={def.key} def={def} opp={opp} unit={unit} record={record} update={update} canEdit={canEdit} showHeading={defs.length > 1} job={job} />)
           )}
-          {CREW_FORM_TABS.includes(tab.key) ? <CrewFormPanel key={tab.key} tab={tab} defs={defs} opp={opp} record={record} canEdit={canEdit} job={job} /> : null}
           {index < CONSTRUCTION_TABS.length - 1 && statuses[index] === "done" ? (
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
               <button type="button" className="btn btn-primary" onClick={() => setPicked(index + 1)}>

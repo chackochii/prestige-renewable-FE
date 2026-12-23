@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { CloudUpload, Paperclip } from "lucide-react";
+import FileLink from "@/components/FileLink";
 
 export default function FileDropzone({ files = [], onSelect, disabled = false, uploading = false }) {
   const inputRef = useRef(null);
@@ -55,12 +56,12 @@ export default function FileDropzone({ files = [], onSelect, disabled = false, u
         <div className="dropzone-list list-stack">
           {files.map((f) =>
             f.url ? (
-              <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="list-row">
+              <FileLink key={f.id} file={f} files={files} className="list-row">
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                   <Paperclip size={14} />
                   <span className="row-title">{f.filename}</span>
                 </div>
-              </a>
+              </FileLink>
             ) : (
               <div key={f.id} className="list-row">
                 <div style={{ display: "flex", gap: 10, alignItems: "center" }}>

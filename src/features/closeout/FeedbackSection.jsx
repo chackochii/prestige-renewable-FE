@@ -42,6 +42,25 @@ function Answers({ response, timeZone }) {
             </Alert>
           ) : null}
           <p className="row-meta">{response.allowTestimonial ? "May be quoted as a testimonial." : "Not to be quoted."}</p>
+          {response.referrals?.length ? (
+            <div style={{ marginTop: 10 }}>
+              <strong>Referrals shared ({response.referrals.length})</strong>
+              <div className="list-stack" style={{ marginTop: 6 }}>
+                {response.referrals.map((person, i) => (
+                  <div className="list-row" key={i} style={{ alignItems: "flex-start" }}>
+                    <span className="row-lines">
+                      <span className="row-title">{person.name}</span>
+                      <span className="row-meta">{[person.phone, person.email].filter(Boolean).join(" · ")}</span>
+                      {person.note ? <span className="row-meta">{person.note}</span> : null}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <p className="row-meta">The client says these people are happy to be contacted.</p>
+            </div>
+          ) : response.willRefer === "no" ? (
+            <p className="row-meta">No referrals shared.</p>
+          ) : null}
         </>
       )}
       <p className="row-meta">

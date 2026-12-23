@@ -19,6 +19,7 @@ import { ArrowLeft, ExternalLink, Eye, Link2, ListChecks, Paperclip, Plus, Trash
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import CopyLinkButton from "@/components/CopyLinkButton";
+import FileLink from "@/components/FileLink";
 import Field from "@/components/Field";
 import Modal from "@/components/Modal";
 import { documentTypeLabel, siteVisitStatusMeta, siteVisitTask } from "@/constants/collaboration";
@@ -385,10 +386,9 @@ export default function SiteVisitTaskForm({ request, people = [], onSave, onDele
                 const isImage = /\.(png|jpe?g|gif|webp|heic|avif)$/i.test(file.filename || "") || slot?.type === "image";
                 return (
                   <figure key={file.id} className="site-photo">
-                    <a
-                      href={file.url}
-                      target="_blank"
-                      rel="noreferrer"
+                    <FileLink
+                      file={file}
+                      files={photos}
                       title={`Open ${file.filename}${slot ? ` - asked for as ${documentTypeLabel(slot.type)}` : ""}`}
                     >
                       {isImage && file.url ? (
@@ -398,16 +398,16 @@ export default function SiteVisitTaskForm({ request, people = [], onSave, onDele
                           <Paperclip size={18} />
                         </span>
                       )}
-                    </a>
+                    </FileLink>
                     <figcaption>
                       <span className="row-title" title={file.filename}>
                         {slot ? slot.label : file.documentKey === SITE_PHOTOS_KEY ? "Site photos" : "Extra"}
                       </span>
                       <span className="row-meta">{file.filename}</span>
                       <span className="site-photo-actions">
-                        <a className="btn btn-ghost btn-sm" href={file.url} target="_blank" rel="noreferrer">
+                        <FileLink file={file} files={photos} className="btn btn-ghost btn-sm">
                           <Eye size={13} /> View
-                        </a>
+                        </FileLink>
                         {onDeletePhoto ? (
                           <button
                             type="button"

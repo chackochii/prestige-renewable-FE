@@ -46,18 +46,3 @@ export function clearLeadDraft(id) {
     // Nothing to clear.
   }
 }
-
-/** Every lead's draft in this browser — the session is ending. */
-export function clearAllLeadDrafts() {
-  try {
-    const keys = [];
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(LEAD_DRAFT_PREFIX)) keys.push(key);
-    }
-    // Collected first: removing while walking the keys shifts their indexes.
-    keys.forEach((key) => localStorage.removeItem(key));
-  } catch {
-    // Storage unavailable — there were no drafts to keep either.
-  }
-}

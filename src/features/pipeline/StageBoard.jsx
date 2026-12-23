@@ -1,6 +1,6 @@
-// A stage board: the Lead Board (Leads to Approvals) and the Jobs Board
-// (Procurement onwards) are this one screen over two stage ranges
-// (`minStage` / `maxStage`, constants/stages BOARD_SPLIT). The same records two ways.
+// A stage board: the Lead Board (Leads to Proposal) and the Jobs Board
+// (Approvals onwards, once the customer has accepted) are this one screen over two stage ranges
+// (`minStage` / `maxStage`, constants/stages LEAD_BOARD_LAST_STAGE). The same records two ways.
 //
 // The list is the default — it is the one that reads at a glance, sorts, and
 // takes filters without hiding anything behind a column. The board is there

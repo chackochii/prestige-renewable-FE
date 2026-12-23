@@ -2,6 +2,7 @@
 // by the leads.* permissions.
 
 import { apiClient, unwrap, unwrapList } from "./client";
+import { sharedBlob } from "./blobCache";
 
 /** params: { businessUnitId (required), stage?, lifecycle?, search?, page?, pageSize? } */
 export async function listOpportunities(params) {
@@ -82,6 +83,8 @@ export async function uploadOpportunityAttachment(id, category, file) {
   return unwrap(
     await apiClient.post(`/opportunities/${id}/attachments`, formData, {
       headers: { "Content-Type": "multipart/form-data" },
+      // A scanned PDF can be 10 MB; on a slow connection that takes longer than the usual 30 seconds.
+      timeout: 120000,
     }),
   );
 }
@@ -264,9 +267,11 @@ export async function createUploadedQuoteVersion(id, body) {
 }
 
 /** A document's file as a Blob (staff, signed in). */
-export async function fetchDocumentBlob(id, docId) {
-  const res = await apiClient.get(`/opportunities/${id}/documents/${docId}/file`, { responseType: "blob", timeout: 60000 });
-  return res.data;
+export function fetchDocumentBlob(id, docId) {
+  return sharedBlob(`${id}:${docId}`, async () => {
+    const res = await apiClient.get(`/opportunities/${id}/documents/${docId}/file`, { responseType: "blob", timeout: 60000 });
+    return res.data;
+  });
 }
 
 /** Starts a new quote from the generated one: a draft again, pre-filled from it. */

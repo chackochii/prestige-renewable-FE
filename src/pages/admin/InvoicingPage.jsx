@@ -29,6 +29,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { changeInvoice, fetchInvoicing, refreshPayments } from "@/slices/invoicingSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { contractIncGstOf } from "@/helpers/invoiceContract";
 
 const pageOf = (rows, page) => rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 const matches = (term, ...values) => !term || values.some((v) => String(v || "").toLowerCase().includes(term));
@@ -36,7 +37,7 @@ const matches = (term, ...values) => !term || values.some((v) => String(v || "")
 /** Where a job's billing stands, for its row. */
 function progressOf(job, payments) {
   const live = payments.filter((p) => p.job.id === job.id && p.status !== "cancelled");
-  const contract = Number(job.acceptedValue) || 0;
+  const contract = contractIncGstOf(job);
   const billed = round2(live.reduce((sum, p) => sum + baseAmountOf(p), 0));
   const percent = contract ? Math.round((billed / contract) * 100) : 0;
   const received = round2(live.reduce((sum, p) => sum + p.received, 0));
@@ -185,12 +186,12 @@ export default function InvoicingPage() {
             ) : (
               <>
                 <div className="table-wrap">
-                  <table className="table clickable">
+                  <table className="table clickable stack">
                     <thead>
                       <tr>
                         <th>Job</th>
                         <th>Customer</th>
-                        <th>Accepted value</th>
+                        <th>Accepted value (inc GST)</th>
                         <th>Invoiced</th>
                         <th>Received</th>
                         <th>Billing</th>
@@ -202,11 +203,11 @@ export default function InvoicingPage() {
                         return (
                           <tr key={j.id} tabIndex={0} onClick={() => goTo({ job: String(j.id) })} onKeyDown={(e) => e.key === "Enter" && goTo({ job: String(j.id) })}>
                             <td>{j.number}</td>
-                            <td>{oppTitle(j)}</td>
-                            <td>{money(j.acceptedValue)}</td>
-                            <td>{p.percent}%</td>
-                            <td>{money(p.received)}</td>
-                            <td>
+                            <td data-label="Customer">{oppTitle(j)}</td>
+                            <td data-label="Accepted value (inc GST)">{money(contractIncGstOf(j))}</td>
+                            <td data-label="Invoiced">{p.percent}%</td>
+                            <td data-label="Received">{money(p.received)}</td>
+                            <td data-label="Billing">
                               <Badge tone={p.tone}>{p.label}</Badge>
                             </td>
                           </tr>
@@ -247,7 +248,7 @@ export default function InvoicingPage() {
             ) : (
               <>
                 <div className="table-wrap">
-                  <table className="table">
+                  <table className="table stack">
                     <thead>
                       <tr>
                         <th>Invoice</th>
@@ -268,14 +269,14 @@ export default function InvoicingPage() {
                             </button>
                             <div className="row-meta">{p.description}</div>
                           </td>
-                          <td>
+                          <td data-label="Customer">
                             {p.job.customer}
                             <div className="row-meta">{p.job.number}</div>
                           </td>
-                          <td>{money(p.amountInc)}</td>
-                          <td>{money(p.balance)}</td>
-                          <td>{p.dueAt ? formatDate(p.dueAt) : "-"}</td>
-                          <td>
+                          <td data-label="Amount">{money(p.amountInc)}</td>
+                          <td data-label="Balance">{money(p.balance)}</td>
+                          <td data-label="Due">{p.dueAt ? formatDate(p.dueAt) : "-"}</td>
+                          <td data-label="Status">
                             <Badge tone={STATUS_META[p.status].tone}>{STATUS_META[p.status].label}</Badge>
                             {p.submission?.status === "waiting" ? <div className="row-meta">Receipt to check</div> : p.acceptance ? <div className="row-meta">Accepted by customer</div> : null}
                           </td>

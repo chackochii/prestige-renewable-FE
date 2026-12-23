@@ -390,7 +390,7 @@ export default function AiSkillsPage() {
                   <Field label="What changed" hint="kept with the version">
                     <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. StarCharge price updated to $86,500" maxLength={500} />
                   </Field>
-                  <div style={{ display: "flex", gap: 8 }}>
+                  <div className="skill-savebar-actions">
                     <button
                       type="button"
                       className="btn btn-ghost"

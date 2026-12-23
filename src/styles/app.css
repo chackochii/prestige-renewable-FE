@@ -386,6 +386,25 @@
   .signature-pad-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; border-top: 1px solid var(--line); background: var(--surface-2); }
   .option-card { border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
   .option-card.selected { border-color: var(--brand); background: var(--surface-2); }
+  /* ---- Send to proposal: what goes to the customer, and the checks ------- */
+  /* --handover-line is the height of one title line, so a radio or an icon can be centred on it. */
+  .handover { --handover-line: calc(14px * var(--text-scale) * 1.4); }
+  .handover-pick { display: grid; gap: 8px; margin-bottom: 16px; }
+  .handover-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; }
+  .handover-pick-head .row-meta { margin: 0; }
+  .handover-option { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+  .handover-option:hover { border-color: var(--line-strong); }
+  .handover-option.selected { border-color: var(--brand); background: var(--surface-2); }
+  .handover-option input[type="radio"] { width: 16px; height: 16px; margin: calc((var(--handover-line) - 16px) / 2) 0 0; padding: 0; justify-self: start; }
+  .handover-option-body { min-width: 0; }
+  .handover-option .row-title, .handover-check .row-title { display: block; line-height: 1.4; overflow-wrap: anywhere; }
+  .handover-option .row-meta, .handover-check .row-meta { display: block; white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
+  .handover-checks { display: flex; flex-direction: column; margin-bottom: 4px; }
+  .handover-check { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px; align-items: start; padding: 11px 0; border-bottom: 1px solid var(--line); }
+  .handover-check:first-child { padding-top: 0; }
+  .handover-check:last-child { padding-bottom: 0; border-bottom: 0; }
+  .handover-check-icon { display: flex; align-items: center; justify-content: center; height: var(--handover-line); }
+  .handover-check-icon svg { display: block; flex-shrink: 0; }
   .substage { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: start; padding: 14px 0; border-bottom: 1px solid var(--line); }
   .substage:last-child { border-bottom: 0; }
 
@@ -572,6 +591,33 @@
   .site-photo figcaption .row-meta { font-size: calc(11.5px * var(--text-scale)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .site-photo-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
 
+  /* ---- Image viewer: an uploaded picture shown on the page ------------ */
+  .modal-back.image-viewer {
+    z-index: 80; background: #0d110ef2; backdrop-filter: none; padding: 0; display: flex; flex-direction: column; align-items: stretch;
+    justify-content: stretch; cursor: zoom-out;
+  }
+  .image-viewer-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; color: #fff; cursor: default; }
+  .image-viewer-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .image-viewer-name { font-size: calc(14px * var(--text-scale)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .image-viewer-count { font-size: calc(12.5px * var(--text-scale)); color: #ffffffb3; white-space: nowrap; }
+  .image-viewer-tools { display: flex; gap: 8px; flex: none; }
+  .image-viewer-btn {
+    width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 1px solid #ffffff33; background: #ffffff14;
+    color: #fff; cursor: pointer; text-decoration: none; transition: background var(--fast);
+  }
+  .image-viewer-btn:hover { background: #ffffff2e; }
+  .image-viewer-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 64px 20px; }
+  .image-viewer-stage img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; cursor: default; box-shadow: 0 10px 40px #0008; }
+  .image-viewer-msg { color: #ffffffcc; font-size: calc(14px * var(--text-scale)); cursor: default; }
+  .image-viewer-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+    border: 1px solid #ffffff33; background: #ffffff1f; color: #fff; cursor: pointer;
+  }
+  .image-viewer-nav:hover { background: #ffffff38; }
+  .image-viewer-nav.prev { left: 12px; }
+  .image-viewer-nav.next { right: 12px; }
+  .site-photo > .site-photo-open { display: block; width: 100%; padding: 0; border: 0; background: var(--surface-2); cursor: zoom-in; aspect-ratio: 4 / 3; }
+
   /* ---- Modal, palette, toasts ---------------------------------------- */
   .modal-back {
     position: fixed; inset: 0; background: #1a211c47; backdrop-filter: blur(2px); display: grid; place-items: center; z-index: 40; padding: 14px;
@@ -711,6 +757,9 @@
   .invoice-frame { display: block; width: 100%; height: min(72vh, 900px); border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
   .modal { position: relative; }
   .modal h2 { font-size: calc(20px * var(--text-scale)); font-weight: 700; margin: 0 0 8px; padding-right: 36px; }
+  /* A modal title with an icon: the icon stays on the first line when the title wraps. */
+  .modal-title-row { display: flex; align-items: flex-start; gap: 8px; line-height: 1.3; }
+  .modal-title-row > svg { flex-shrink: 0; margin-top: calc((1.3em - 18px) / 2); }
   .modal-close {
     position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; display: grid; place-items: center;
     border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--muted);
@@ -1182,10 +1231,14 @@
     .table.stack thead { position: absolute; left: -9999px; }
     .table.stack tbody tr { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 12px; background: var(--surface); }
     .table.stack tbody tr:last-child { margin-bottom: 0; }
-    .table.stack td { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 9px 0; text-align: right; }
-    .table.stack td:first-child { text-align: left; padding-top: 0; }
+    .table.stack td { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 12px; min-width: 0; border-bottom: 1px solid var(--line); padding: 9px 0; text-align: right; }
+    /* A long value wraps under its label (still on the right) instead of pushing the card wider than the screen. */
+    .table.stack td > * { min-width: 0; max-width: 100%; }
+    .table.stack td .badge { white-space: normal; text-align: left; }
+    .table.stack td .row-meta { margin-top: 0; }
+    .table.stack td:first-child { display: block; text-align: left; padding-top: 0; }
     .table.stack td:last-child { border-bottom: 0; padding-bottom: 0; }
-    .table.stack td::before { content: attr(data-label); font-size: calc(11px * var(--text-scale)); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 600; text-align: left; flex-shrink: 0; }
+    .table.stack td::before { content: attr(data-label); font-size: calc(11px * var(--text-scale)); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); font-weight: 600; text-align: left; flex-shrink: 0; margin-right: auto; }
     .table.stack td:first-child::before, .table.stack td:not([data-label])::before { display: none; }
     .table.stack td:not([data-label]) { justify-content: flex-end; }
     .table.clickable.stack tbody tr:hover td { background: transparent; color: inherit; }
@@ -1468,3 +1521,129 @@
 /* Rows and badges ease into their new state instead of jumping when a whole-job action lands. */
 .table tbody td, .badge { transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease; }
 @media (prefers-reduced-motion: reduce) { .table tbody td, .badge { transition: none; } }
+
+
+/* ---- Layout polish: alignment and spacing ------------------------------- */
+/* KPI tiles in a row start at the same height, whatever their hint holds. */
+.stat { align-items: flex-start; }
+/* A column heading stays on one line ("On hand", "Stock value") rather than wrapping beside its neighbours. */
+.table th { white-space: nowrap; }
+/* Actions at the end of a table row: right-aligned, with room between them. */
+.row-actions-cell { text-align: right; white-space: nowrap; }
+.row-actions-cell > .btn + .btn, .table td > .btn + .btn { margin-left: 6px; }
+/* The stage stepper scrolls sideways on a phone; its steps keep a readable width. */
+.step { min-width: 96px; padding-left: 4px; padding-right: 4px; }
+/* An approval's name and status wrap under each other on a narrow screen instead of pushing the page sideways. */
+.approval-track-main { flex-wrap: wrap; }
+.approval-track-side { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+/* The AI skill save bar: its two buttons stay on one line each. */
+.skill-savebar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.skill-savebar-actions .btn { white-space: nowrap; }
+@media (max-width: 640px) {
+  .skill-savebar-actions { width: 100%; flex-direction: column; }
+  .skill-savebar-actions .btn { justify-content: center; }
+}
+
+/* Construction crew panel: four equal columns that drop to two, then one, instead of wrapping unevenly. */
+.crew-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+.crew-fields .field { margin: 0; min-width: 0; }
+.crew-fields select, .crew-fields input { width: 100%; min-width: 0; }
+@media (max-width: 1100px) { .crew-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .crew-fields { grid-template-columns: minmax(0, 1fr); } }
+
+/* Admin -> Crews: the internal and external lists share column widths, so they line up card to card. */
+@media (min-width: 901px) {
+  .crew-table { table-layout: fixed; }
+  .crew-table th:nth-child(1) { width: 24%; }
+  .crew-table th:nth-child(2) { width: 18%; }
+  .crew-table th:nth-child(3) { width: 9%; }
+  .crew-table th:nth-child(4) { width: 27%; }
+  .crew-table th:nth-child(5) { width: 12%; }
+  .crew-table td { overflow: hidden; text-overflow: ellipsis; }
+}
+.crew-contact { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .crew-contact { text-align: right; } }
+
+/* ==== Phone and touch ======================================================
+ * Rules added after a pass over every page at 390px wide (iPhone) in Safari
+ * and Chrome. Kept last, outside the component layer, so they win over the
+ * desktop rules above without !important.
+ * -------------------------------------------------------------------------- */
+
+/* Tap targets: at least 40px tall wherever a finger is the pointer (Apple asks
+   for 44, Android for 48; 40 keeps the dense admin screens workable). Small
+   icon controls grow their hit area with a pseudo-element, not their size. */
+@media (pointer: coarse), (max-width: 640px) {
+  .btn, .btn-sm { min-height: 40px; }
+  .group-toggle { min-height: 40px; }
+  .check, .cl-check { min-height: 40px; align-items: center; }
+  .enquiry-link { display: inline-flex; align-items: center; min-height: 40px; }
+  .chip-remove, .toast-close { position: relative; }
+  .chip-remove::after, .toast-close::after { content: ""; position: absolute; inset: -14px -12px; }
+  .matrix input[type="checkbox"] { width: 24px; height: 24px; }
+}
+
+@media (max-width: 640px) {
+  /* The lead's checklist cards: fields run the full width of the card. */
+  .checklist-row { align-items: stretch; }
+  /* Required-information rows: icon and label on one line, the value under the label. */
+  .lead-input-row { grid-template-columns: 24px minmax(0, 1fr); row-gap: 2px; }
+  .lead-input-row > .lead-input-value { grid-column: 2; }
+  /* Search boxes fill the row instead of stopping at their desktop width. */
+  .search { max-width: none; }
+  /* Tab rows that wrap sit close together (each tab is already 40px tall) instead of a 16px gap on top of its padding. */
+  .tabs, .form-nav { row-gap: 0; }
+  /* Tables with four or more columns keep a readable width and scroll sideways inside their wrapper instead of crushing every column. */
+  .table-wrap > .table:not(.stack):has(thead th:nth-child(4)) { min-width: 560px; }
+  .table-wrap > .table:not(.stack):has(thead th:nth-child(7)) { min-width: 760px; }
+  /* iOS zooms the page in when a field under 16px is focused. */
+  .skill-editor { font-size: 16px; }
+}
+.link-btn { display: inline-flex; align-items: center; text-decoration: none; }
+@media (pointer: coarse), (max-width: 640px) { .link-btn { min-height: 40px; } }
+/* A section toggle whose title wraps keeps its text on the left, next to its icon. */
+.group-toggle { text-align: left; }
+/* The tick / box beside a required-information row is as tall as the label's first line, so it sits level with it. */
+.lead-input-row > .status-icon { height: calc(13px * var(--text-scale) * 1.45); align-self: start; }
+
+/* A stacked table row that is open below: the whole card is marked, not just its cells. */
+@media (max-width: 900px) {
+  .table.clickable.stack tbody tr.selected { border-color: var(--brand); background: var(--surface-2); }
+  .table.clickable.stack tbody tr.selected td { background: transparent; border-radius: 0; }
+}
+
+/* AI skill settings: a wide table inside the page scrolls on its own and never stretches the whole page. */
+.skill-settings { grid-template-columns: minmax(0, 1fr); }
+.skill-settings-section { min-width: 0; }
+/* Fields set straight in a settings row or a table cell (no .field around them) get the same look as every other field. */
+.skill-inline-row input:not([type="checkbox"]):not([type="radio"]), .skill-inline-row textarea, .table td textarea {
+  width: 100%; box-sizing: border-box; margin: 0; border: 1px solid var(--line-strong); background: var(--surface); border-radius: 7px; padding: 9px 12px;
+  font-family: inherit; font-size: calc(13.5px * var(--text-scale)); line-height: 1.4; color: var(--ink); outline: none; -webkit-appearance: none; appearance: none; resize: vertical;
+  transition: border-color var(--fast), box-shadow var(--fast);
+}
+.skill-inline-row input:not([type="checkbox"]):not([type="radio"]):focus, .skill-inline-row textarea:focus, .table td textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-glow); }
+.skill-inline-row input:disabled, .skill-inline-row textarea:disabled, .table td textarea:disabled { opacity: 0.6; cursor: not-allowed; background-color: var(--surface-2); }
+
+/* The delete button laid over a photo's corner: a square the size of a fingertip, not a stretched button. */
+.thumb-remove { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; min-height: 0; padding: 0; justify-content: center; background: var(--surface); }
+@media (pointer: coarse), (max-width: 640px) { .thumb-remove { width: 40px; height: 40px; } }
+
+/* Fields set one under another in a card (the crew forms): even spacing, each one the full width of the card. */
+.stack-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.stack-fields > .btn { justify-self: start; }
+/* Fields that sit side by side when there is room and stack when there is not, each at least 150px wide. */
+.field-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.field-row > .field { flex: 1 1 150px; min-width: 0; }
+
+/* The site-inspection form (opened from a link on a phone): its answer boxes were drawn with no border, so there was nothing to tap. */
+.site-form-body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), .site-form-body textarea, .site-form-body select {
+  box-sizing: border-box; margin: 0; border: 1px solid var(--line-strong); background-color: var(--surface); border-radius: 7px; padding: 9px 12px;
+  font-family: inherit; line-height: 1.4; color: var(--ink); outline: none; -webkit-appearance: none; appearance: none;
+  transition: border-color var(--fast), box-shadow var(--fast);
+}
+.site-form-body input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]), .site-form-body select { min-height: calc(16px * var(--text-scale) * 1.4 + 20px); }
+.site-form-body textarea { resize: vertical; min-height: 96px; }
+.site-form-body select { background-image: var(--chevron); background-repeat: no-repeat; background-position: right 12px center; background-size: 15px; padding-right: 36px; cursor: pointer; }
+.site-form-body input:not([type="checkbox"]):not([type="radio"]):focus, .site-form-body textarea:focus, .site-form-body select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-glow); }
+.site-form-body input:disabled, .site-form-body textarea:disabled, .site-form-body select:disabled { opacity: 0.6; cursor: not-allowed; background-color: var(--surface-2); }
+.site-form-body input[type="date"] { display: block; -webkit-min-logical-width: 100%; }

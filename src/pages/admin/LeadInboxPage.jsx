@@ -142,6 +142,7 @@ export default function LeadInboxPage() {
           aria-label="Search inbox"
         />
         <select
+          className="select"
           value={source}
           onChange={(e) => setSource(e.target.value)}
           aria-label="Source"

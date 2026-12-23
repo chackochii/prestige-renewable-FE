@@ -31,7 +31,7 @@ export default function WaitingFor({ groups = [], timeZone }) {
       title="Awaiting Action"
       icon={<Hourglass size={16} />}
       actions={
-        <Link to="/requests" className="enquiry-link">
+        <Link to="/requests" className="link-btn">
           View all →
         </Link>
       }

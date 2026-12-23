@@ -2,10 +2,14 @@
 // The API re-validates the token on every request, so a disabled account or a
 // role change takes effect immediately regardless of what is cached here.
 
-import { clearAllLeadDrafts } from "@/helpers/leadDrafts";
+import { clearBlobCache } from "./blobCache";
 
 const SESSION_KEY = "prestige.session";
 const UNIT_KEY = "prestige.unit";
+
+// The one thing signing out keeps: the light/dark choice is a device setting,
+// holds nothing about a person, and losing it would flash the wrong theme.
+const KEPT_ON_SIGN_OUT = ["prestige.theme"];
 
 /** The storage key the session lives under — the store listens for other tabs changing it. */
 export const SESSION_STORAGE_KEY = SESSION_KEY;
@@ -39,20 +43,42 @@ export function saveSession(session) {
 }
 
 /**
- * Ends the stored session. Given the token this tab signed in with, it only
- * clears the session if it is still that one: storage is shared by every tab,
+ * Empties this browser's storage: every localStorage key (except the device's
+ * theme) and all of sessionStorage. The app keeps customer details in there —
+ * unsaved lead drafts, site-visit drafts, invoice extras and bank details — and
+ * the next person on this browser must not find any of it.
+ */
+export function clearBrowserData() {
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && !KEPT_ON_SIGN_OUT.includes(key)) keys.push(key);
+    }
+    // Collected first: removing while walking the keys shifts their indexes.
+    keys.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Storage unavailable — there was nothing kept in it.
+  }
+  try {
+    sessionStorage.clear();
+  } catch {
+    // Same.
+  }
+  clearBlobCache(); // files held in memory for the last person's screens
+}
+
+/**
+ * Ends the stored session and clears everything else this browser kept
+ * (see clearBrowserData). Given the token this tab signed in with, it only
+ * does so if the session is still that one: storage is shared by every tab,
  * and another tab may have signed in since — its session is not this tab's to
  * end (an old tab's expiry timer used to sign the new tab out).
- *
- * The unsaved lead drafts go with it: they hold customer details, and the
- * next person on this browser must not find them (helpers/leadDrafts.js).
  */
 export function clearSession(token = null) {
   const stored = loadSession();
   if (token && stored && stored.token !== token) return;
-  write(SESSION_KEY, null);
-  write(UNIT_KEY, null);
-  clearAllLeadDrafts();
+  clearBrowserData();
 }
 
 export function getToken() {

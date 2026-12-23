@@ -10,6 +10,7 @@ import { useState } from "react";
 import { ExternalLink, Paperclip, Plus } from "lucide-react";
 import Alert from "@/components/Alert";
 import { FilePicker } from "@/components/ChecklistForm";
+import FileLink from "@/components/FileLink";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 
 export default function ApprovalAddenda({ item, canAdd = false, onAdd, upload = null }) {
@@ -52,9 +53,9 @@ export default function ApprovalAddenda({ item, canAdd = false, onAdd, upload = 
           {entry.note ? <div className="approval-track-note">{entry.note}</div> : null}
           {(entry.files ?? []).map((file) =>
             file.url ? (
-              <a key={file.id ?? file.filename} className="row-title cl-filename" href={file.url} target="_blank" rel="noreferrer" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+              <FileLink key={file.id ?? file.filename} file={file} files={entry.files} className="row-title cl-filename" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                 <Paperclip size={13} /> {file.filename} <ExternalLink size={12} />
-              </a>
+              </FileLink>
             ) : (
               <span key={file.id ?? file.filename} className="row-title cl-filename" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                 <Paperclip size={13} /> {file.filename}

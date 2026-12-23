@@ -2,7 +2,9 @@
 // summary of how much of its materials is secured) and each job's record by
 // opportunity id, from prestige-be. The procurement page and the opportunity
 // page's stage-6 panel read the same job entry; every write returns the whole
-// job and replaces it.
+// job and replaces it. What was read is only a snapshot — stock is received in
+// Inventory, not here — so the screens read the job again whenever they open
+// (hooks/useProcurementJob) and the copy on screen stays put while they do.
 
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import * as api from "@/services/api/procurementApi";
@@ -16,7 +18,8 @@ const initialState = {
   boardError: null,
   boardRequestId: null, // the newest board request — an older answer arriving later is dropped
   jobs: {}, // opportunityId → job
-  jobStatus: {}, // opportunityId → idle | loading | succeeded | failed
+  jobStatus: {}, // opportunityId → idle | loading | succeeded | failed ("loading" only while there is no copy to show yet)
+  jobFetchedAt: {}, // opportunityId → when the copy was last read or written (ms)
   jobError: {}, // opportunityId → the last failure on that job, cleared by the next success
 };
 
@@ -31,8 +34,9 @@ export const fetchProcurementBoard = createAsyncThunk("procurement/board", async
 });
 
 export const fetchProcurementJob = createAsyncThunk("procurement/job", async (opportunityId, { rejectWithValue }) => {
+  const startedAt = Date.now();
   try {
-    return await api.getProcurementJob(opportunityId);
+    return { job: await api.getProcurementJob(opportunityId), startedAt };
   } catch (err) {
     return reject(err, rejectWithValue);
   }
@@ -64,6 +68,7 @@ const putJob = (state, job) => {
   state.jobs[job.id] = job;
   state.jobStatus[job.id] = "succeeded";
   state.jobError[job.id] = null;
+  state.jobFetchedAt[job.id] = Date.now();
 };
 
 const procurementSlice = createSlice({
@@ -94,11 +99,18 @@ const procurementSlice = createSlice({
         state.boardError = action.payload;
       })
       .addCase(fetchProcurementJob.pending, (state, action) => {
-        state.jobStatus[action.meta.arg] = "loading";
+        // Reading a job already on screen again is quiet: it keeps showing until the new copy lands.
+        if (!state.jobs[action.meta.arg]) state.jobStatus[action.meta.arg] = "loading";
       })
-      .addCase(fetchProcurementJob.fulfilled, (state, action) => putJob(state, action.payload))
+      .addCase(fetchProcurementJob.fulfilled, (state, action) => {
+        const { job, startedAt } = action.payload;
+        // A change saved while this read was on its way is newer than what the read saw: keep it.
+        if (job?.id && startedAt < (state.jobFetchedAt[job.id] ?? 0)) return;
+        putJob(state, job);
+      })
       .addCase(fetchProcurementJob.rejected, (state, action) => {
-        state.jobStatus[action.meta.arg] = "failed";
+        // A failed re-read leaves the copy on screen and says so; only a first read has nothing to show.
+        if (!state.jobs[action.meta.arg]) state.jobStatus[action.meta.arg] = "failed";
         state.jobError[action.meta.arg] = action.payload;
       })
       .addCase(logout, () => initialState);

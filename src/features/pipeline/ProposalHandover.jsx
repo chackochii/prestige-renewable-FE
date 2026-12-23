@@ -42,19 +42,13 @@ const errText = (err, fallback) => (typeof err === "string" ? err : err?.message
 
 function CheckRow({ done, title, detail, warn = false }) {
   return (
-    <div className="list-row" style={{ alignItems: "flex-start" }}>
-      <div style={{ display: "flex", gap: 10, minWidth: 0 }}>
-        <span style={{ color: done ? "var(--success)" : warn ? "var(--warning)" : "var(--danger)", marginTop: 2 }}>
-          {done ? <Check size={16} /> : <CircleAlert size={16} />}
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <div className="row-title">{title}</div>
-          {detail ? (
-            <div className="row-meta" style={{ whiteSpace: "normal" }}>
-              {detail}
-            </div>
-          ) : null}
-        </div>
+    <div className="handover-check">
+      <span className="handover-check-icon" style={{ color: done ? "var(--success)" : warn ? "var(--warning)" : "var(--danger)" }}>
+        {done ? <Check size={16} /> : <CircleAlert size={16} />}
+      </span>
+      <div style={{ minWidth: 0 }}>
+        <div className="row-title">{title}</div>
+        {detail ? <div className="row-meta">{detail}</div> : null}
       </div>
     </div>
   );
@@ -148,7 +142,7 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
   };
 
   return (
-    <div className="section" style={{ marginTop: 20 }}>
+    <div className="section handover" style={{ marginTop: 20 }}>
       <SectionHead icon={<Send size={13} />} title={requote ? "Send the revised quote to proposal" : "Send to proposal"} />
       <p className="lede" style={{ marginBottom: 12 }}>
         {requote
@@ -156,8 +150,8 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
           : `Once the quote is final, send it to the ${nextLabel} stage. Sales will then send the proposal to the customer to accept online.`}
       </p>
 
-      <div className="handover-pick" role="radiogroup" aria-label="What goes to the customer" style={{ display: "grid", gap: 8, marginBottom: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+      <div className="handover-pick" role="radiogroup" aria-label="What goes to the customer">
+        <div className="handover-pick-head">
           <div className="row-meta">What goes to the customer</div>
           <button
             type="button"
@@ -169,37 +163,33 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
             <FileUp size={14} /> Upload external quote
           </button>
         </div>
-        {proposalVersions.length ? (
-          <>
-          {proposalVersions.map((version) => (
-            <label key={version.id} className="list-row" style={{ alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
-              <input type="radio" name="handover-pick" checked={pick === version.id} onChange={() => setPicked(version.id)} />
-              <span style={{ minWidth: 0 }}>
-                <span className="row-title">
-                  {isUploadedQuoteVersion(version) ? "Uploaded quote" : "Solar + BESS proposal"} {version.quoteNumber} - version {versionOf(version)}
-                </span>
-                <span className="row-meta" style={{ display: "block", whiteSpace: "normal" }}>
-                  {(isUploadedQuoteVersion(version)
-                    ? [version.snapshot.uploadedQuote.filename, version.grandTotal !== null && version.grandTotal !== undefined ? `${formatCurrency(version.grandTotal, { withCents: true })} incl. GST` : null, "sent as the uploaded PDF"]
-                    : [version.snapshot?.energyProposal?.title, version.grandTotal !== null && version.grandTotal !== undefined ? `${formatCurrency(version.grandTotal, { withCents: true })} net incl. GST` : null, "the commercial proposal PDF, marked final"]
-                  )
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
+        {proposalVersions.map((version) => (
+          <label key={version.id} className={`handover-option${pick === version.id ? " selected" : ""}`}>
+            <input type="radio" name="handover-pick" checked={pick === version.id} onChange={() => setPicked(version.id)} />
+            <span className="handover-option-body">
+              <span className="row-title">
+                {isUploadedQuoteVersion(version) ? "Uploaded quote" : "Solar + BESS proposal"} {version.quoteNumber} - version {versionOf(version)}
               </span>
-            </label>
-          ))}
-          <label className="list-row" style={{ alignItems: "flex-start", gap: 10, cursor: "pointer" }}>
-            <input type="radio" name="handover-pick" checked={pick === "quote"} onChange={() => setPicked("quote")} />
-            <span style={{ minWidth: 0 }}>
-              <span className="row-title">Manual quote {quote?.quoteNumber ?? ""}</span>
-              <span className="row-meta" style={{ display: "block", whiteSpace: "normal" }}>
-                {totals ? `${quote.items.length} item${quote.items.length === 1 ? "" : "s"} · ${formatCurrency(totals.gst.grandTotal, { withCents: true })} · the quote PDF` : "No items on the quote yet"}
+              <span className="row-meta">
+                {(isUploadedQuoteVersion(version)
+                  ? [version.snapshot.uploadedQuote.filename, version.grandTotal !== null && version.grandTotal !== undefined ? `${formatCurrency(version.grandTotal, { withCents: true })} incl. GST` : null, "sent as the uploaded PDF"]
+                  : [version.snapshot?.energyProposal?.title, version.grandTotal !== null && version.grandTotal !== undefined ? `${formatCurrency(version.grandTotal, { withCents: true })} net incl. GST` : null, "the commercial proposal PDF, marked final"]
+                )
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </span>
           </label>
-          </>
-        ) : null}
+        ))}
+        <label className={`handover-option${pick === "quote" ? " selected" : ""}`}>
+          <input type="radio" name="handover-pick" checked={pick === "quote"} onChange={() => setPicked("quote")} />
+          <span className="handover-option-body">
+            <span className="row-title">Manual quote {quote?.quoteNumber ?? ""}</span>
+            <span className="row-meta">
+              {totals ? `${quote.items.length} item${quote.items.length === 1 ? "" : "s"} · ${formatCurrency(totals.gst.grandTotal, { withCents: true })} · the quote PDF` : "No items on the quote yet"}
+            </span>
+          </span>
+        </label>
       </div>
       {uploading ? (
         <ExternalQuoteModal
@@ -215,7 +205,7 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
         />
       ) : null}
 
-      <div className="list-stack">
+      <div className="handover-checks">
         {requote ? (
           <CheckRow
             done={!unchanged}

@@ -24,6 +24,7 @@ import { Link } from "react-router-dom";
 import { Check, ExternalLink, Leaf, Lock, Paperclip, Send, TriangleAlert, X } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
+import FileLink from "@/components/FileLink";
 import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
 import {
@@ -104,9 +105,9 @@ export function FilePicker({ id, files = [], onChange, disabled, upload = null, 
               <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
                 <Paperclip size={14} />
                 {file.url ? (
-                  <a className="row-title cl-filename" href={file.url} target="_blank" rel="noreferrer" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                  <FileLink file={file} files={files} className="row-title cl-filename" style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
                     {file.filename} <ExternalLink size={12} />
-                  </a>
+                  </FileLink>
                 ) : (
                   <span className="row-title cl-filename">{file.filename}</span>
                 )}

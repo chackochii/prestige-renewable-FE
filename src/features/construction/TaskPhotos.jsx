@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Trash2 } from "lucide-react";
 import Alert from "@/components/Alert";
+import { useImageViewer } from "@/hooks/useImageViewer";
 import { PHOTOS_PER_TASK } from "@/constants/constructionTasks";
 import { fetchDocumentBlob } from "@/services/api/leadsApi";
 import { uploadOpportunityAttachment } from "@/slices/leadsSlice";
@@ -14,8 +15,12 @@ import { useAppDispatch } from "@/store";
 const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // the server's limit
 
 // A thumbnail, fetched with the user's sign-in (the file route is not public).
-export function PhotoThumb({ oppId, photo, size = 84 }) {
+// Pressing it shows the photo full size on the page, in the image viewer, with
+// Previous / Next through `gallery` (the photos beside it, when given). `open`
+// false leaves it a plain picture, for a thumbnail that sits inside a button.
+export function PhotoThumb({ oppId, photo, size = 84, gallery, open = true }) {
   const [url, setUrl] = useState("");
+  const { show, viewer } = useImageViewer();
   useEffect(() => {
     let live = true;
     let made = "";
@@ -31,10 +36,28 @@ export function PhotoThumb({ oppId, photo, size = 84 }) {
       if (made) URL.revokeObjectURL(made);
     };
   }, [oppId, photo.id]);
-  return url ? (
-    <img src={url} alt={photo.name} style={{ width: size, height: size, objectFit: "cover", borderRadius: 8, display: "block" }} />
-  ) : (
-    <div style={{ width: size, height: size, borderRadius: 8, background: "var(--surface-2)" }} aria-label="Loading photo" />
+
+  const view = () => {
+    const list = gallery?.length ? gallery : [photo];
+    const at = Math.max(list.findIndex((p) => p.id === photo.id), 0);
+    // This one is already loaded; the others are fetched when they are paged to.
+    show(
+      list.map((p) => (p.id === photo.id ? { name: p.name, src: url } : { name: p.name, load: () => fetchDocumentBlob(oppId, p.id) })),
+      at,
+    );
+  };
+
+  const box = { width: size, height: size, borderRadius: 8, display: "block" };
+  if (!url) return <div style={{ ...box, background: "var(--surface-2)" }} aria-label="Loading photo" />;
+  const img = <img src={url} alt={photo.name} style={{ ...box, objectFit: "cover" }} />;
+  if (!open) return img;
+  return (
+    <>
+      <button type="button" onClick={view} title={`View ${photo.name}`} aria-label={`View ${photo.name}`} style={{ ...box, padding: 0, border: 0, background: "none", cursor: "zoom-in" }}>
+        {img}
+      </button>
+      {viewer}
+    </>
   );
 }
 
@@ -105,14 +128,14 @@ export default function TaskPhotos({ opp, t, setT, canEdit, taken = [], max = PH
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(84px, 1fr))", gap: 10, marginTop: 10 }}>
         {photos.map((p) => (
           <div key={p.id} style={{ position: "relative" }}>
-            <PhotoThumb oppId={opp.id} photo={p} />
+            <PhotoThumb oppId={opp.id} photo={p} gallery={photos} />
             {p.source === "crew" ? (
               <span title={`Uploaded by the crew${p.by ? ` (${p.by})` : ""}`} style={{ position: "absolute", left: 4, bottom: 4, padding: "1px 6px", borderRadius: 6, background: "var(--surface)", fontSize: "calc(11px * var(--text-scale))" }}>
                 Crew
               </span>
             ) : null}
             {canEdit ? (
-              <button type="button" className="btn btn-sm btn-ghost" aria-label={`Remove ${p.name}`} style={{ position: "absolute", top: 2, right: 2, padding: 4, background: "var(--surface)" }} onClick={() => setT({ photos: photos.filter((x) => x.id !== p.id) })}>
+              <button type="button" className="btn btn-sm btn-ghost thumb-remove" aria-label={`Remove ${p.name}`} onClick={() => setT({ photos: photos.filter((x) => x.id !== p.id) })}>
                 <Trash2 size={12} />
               </button>
             ) : null}

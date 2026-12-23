@@ -220,7 +220,7 @@ export default function CrewPreStartPage() {
                   {view.submittedAt ? ` on ${formatDate(view.submittedAt, { withTime: true })}` : ""}. Thank you - {view.business?.name || "the office"} has been told.
                 </Alert>
               ) : (
-                <p className="lede">Read each part below and approve it with your name. You approve each part once. {count} of 4 approved so far.</p>
+                <p className="lede" style={{ marginBottom: 14 }}>Read each part below and approve it with your name. You approve each part once. {count} of 4 approved so far.</p>
               )}
               {view.state !== "submitted" ? (
                 <Field label="Your name" required htmlFor="crew-name">

@@ -1,9 +1,9 @@
-// Send to Procurement: the way out of approvals, by hand (UAT exit logic,
+// Send to Product Allocation: the way out of approvals, by hand (UAT exit logic,
 // Oct 2026 - nothing moves the job on by itself any more). Shown on every
 // approvals screen; disabled until the job is ready, with what is still
 // outstanding on hover. Sending asks for confirmation - and, when any
 // approval came with conditions, for them to be reviewed first - then moves
-// the job to procurement; the approvals become read-only.
+// the job to Product Allocation; the approvals become read-only.
 //
 // `job` - the approvals record (useApprovalJob); `onSend({ conditionsReviewed })`
 // moves the job on and resolves false when it could not; `canSend` - the
@@ -46,7 +46,7 @@ export default function SendToProcurement({ job, onSend, canSend = false }) {
             setOpen(true);
           }}
         >
-          <Send size={14} /> Send to Procurement
+          <Send size={14} /> Send to Product Allocation
         </button>
       </span>
       {open ? (

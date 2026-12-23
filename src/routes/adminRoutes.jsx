@@ -28,6 +28,7 @@ const PipelinePage = lazy(() => import("@/pages/admin/PipelinePage"));
 const ProposalsPage = lazy(() => import("@/pages/admin/ProposalsPage"));
 const MarketingPage = lazy(() => import("@/pages/admin/MarketingPage"));
 const InventoryPage = lazy(() => import("@/pages/admin/InventoryPage"));
+const LabourPage = lazy(() => import("@/pages/admin/LabourPage"));
 const PurchasingPage = lazy(() => import("@/pages/admin/PurchasingPage"));
 const ApprovalsPage = lazy(() => import("@/pages/admin/ApprovalsPage"));
 const ProcurementPage = lazy(() => import("@/pages/admin/ProcurementPage"));
@@ -85,6 +86,7 @@ export const workspaceRoutes = [
   { path: "proposals", element: page(PAGE_CODES.PROPOSALS, <ProposalsPage />) },
   { path: "marketing", element: page(PAGE_CODES.MARKETING, <MarketingPage />) },
   { path: "inventory", element: page(PAGE_CODES.INVENTORY, <InventoryPage />) },
+  { path: "labour", element: page(PAGE_CODES.LABOUR, <LabourPage />) },
   { path: "purchasing", element: page(PAGE_CODES.PURCHASING, <PurchasingPage />) },
   { path: "approvals", element: page(PAGE_CODES.APPROVALS, <ApprovalsPage />) },
   {

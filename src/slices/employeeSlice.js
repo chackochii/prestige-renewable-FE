@@ -16,13 +16,25 @@ const initialState = {
 
 const reject = (err, rejectWithValue) => rejectWithValue(err.message);
 
-export const fetchDirectory = createAsyncThunk("employee/fetchDirectory", async (unitId, { rejectWithValue }) => {
-  try {
-    return { items: await api.listDirectory(unitId), unitId };
-  } catch (err) {
-    return reject(err, rejectWithValue);
-  }
-});
+export const fetchDirectory = createAsyncThunk(
+  "employee/fetchDirectory",
+  async (unitId, { rejectWithValue }) => {
+    try {
+      return { items: await api.listDirectory(unitId), unitId };
+    } catch (err) {
+      return reject(err, rejectWithValue);
+    }
+  },
+  {
+    // Several parts of one screen ask for the directory in the same render (each
+    // sees "not loaded yet"); the first request marks it loading, so the others
+    // join it instead of sending the same request again.
+    condition: (unitId, { getState }) => {
+      const { status, unitId: loadingFor } = getState().employee.directory;
+      return !(status === "loading" && loadingFor === unitId);
+    },
+  },
+);
 
 export const fetchUsers = createAsyncThunk("employee/fetchAll", async (params = {}, { rejectWithValue }) => {
   try {

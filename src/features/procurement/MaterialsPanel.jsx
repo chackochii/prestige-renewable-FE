@@ -5,7 +5,7 @@
 // listed but not stocked. Purchase orders are raised by Inventory — what
 // has been ordered for the job is shown read-only below.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Undo2, X } from "lucide-react";
 import Alert from "@/components/Alert";
@@ -18,9 +18,11 @@ import NewProductDialog from "@/features/inventory/NewProductDialog";
 import { PERMISSIONS } from "@/constants/permissions";
 import { LINE_STATES, PO_STATUSES } from "@/constants/procurement";
 import { useAuth } from "@/hooks/useAuth";
-import { useAppDispatch, useAppSelector } from "@/store";
+import { useAppDispatch } from "@/store";
 import { fetchPriceList } from "@/slices/priceListSlice";
+import usePriceList from "@/hooks/usePriceList";
 import { formatDate } from "@/helpers/dateTimeHelpers";
+import { isUnstockedKind } from "@/features/labour/kinds";
 import SecureLineModal from "./SecureLineModal";
 
 const qty = (n) => String(Math.round((Number(n) || 0) * 1000) / 1000);
@@ -31,9 +33,6 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
   const canCreateProduct = useAuth().hasPermission(PERMISSIONS.INVENTORY_CREATE);
   const [creatingFor, setCreatingFor] = useState(null); // "add" (a line found on site) or the key of a line to link
   const [created, setCreated] = useState([]); // products made from this panel: the quote price list leaves out one with no sales price yet
-  const priceItems = useAppSelector((s) => s.priceList.items);
-  const priceStatus = useAppSelector((s) => s.priceList.status);
-  const priceUnit = useAppSelector((s) => s.priceList.unitId);
   const [securing, setSecuring] = useState(null); // line key
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ productId: "", siteQty: "" });
@@ -41,10 +40,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
   const [localError, setLocalError] = useState("");
 
   const unitId = job.businessUnitId ?? null;
-  useEffect(() => {
-    if (priceStatus === "loading") return;
-    if (priceStatus === "idle" || (unitId && priceUnit !== unitId)) dispatch(fetchPriceList(unitId));
-  }, [priceStatus, priceUnit, unitId, dispatch]);
+  const { items: priceItems } = usePriceList(unitId);
 
   const run = async (name, call) => {
     setBusy(name);
@@ -62,7 +58,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
   const others = job.boq.filter((l) => !l.stocked);
   const securingLine = securing ? job.boq.find((l) => l.key === securing) : null;
   const productOptions = [
-    ...priceItems.filter((i) => i.productId && i.category?.kind !== "service"),
+    ...priceItems.filter((i) => i.productId && !isUnstockedKind(i.category?.kind)),
     ...created.filter((c) => !priceItems.some((i) => i.productId === c.productId)),
   ];
   const shown = localError || error;
@@ -102,7 +98,7 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
   const onProductCreated = (saved) => {
     const target = creatingFor;
     setCreatingFor(null);
-    if (saved.category?.kind === "service") {
+    if (isUnstockedKind(saved.category?.kind)) {
       setLocalError(`${saved.name} is a service, so it is not stocked. Add it to the quote instead.`);
       return;
     }

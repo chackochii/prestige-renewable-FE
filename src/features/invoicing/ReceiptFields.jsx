@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import Alert from "@/components/Alert";
+import { useImageViewer } from "@/hooks/useImageViewer";
 import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
 import { PAYMENT_METHODS, dateFromToday, receiptProblems } from "@/helpers/invoicing";
@@ -63,6 +64,7 @@ export default function ReceiptFields({ value, onChange, fileRequired = false, s
 /** The attached receipt, to look at: a picture inline, a PDF in a new tab. */
 export function ReceiptPreview({ file, name }) {
   const [url, setUrl] = useState("");
+  const { show, viewer } = useImageViewer();
   useEffect(() => {
     const made = URL.createObjectURL(file);
     setUrl(made);
@@ -72,8 +74,11 @@ export function ReceiptPreview({ file, name }) {
   return (
     <div style={{ margin: "10px 0" }}>
       {file.type.startsWith("image/") ? (
-        <img src={url} alt={name} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 8, display: "block", marginBottom: 6 }} />
+        <button type="button" onClick={() => show([{ name, src: url }])} title={`View ${name}`} aria-label={`View ${name}`} style={{ padding: 0, border: 0, background: "none", cursor: "zoom-in", display: "block" }}>
+          <img src={url} alt={name} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 8, display: "block", marginBottom: 6 }} />
+        </button>
       ) : null}
+      {viewer}
       <a className="btn btn-ghost btn-sm" href={url} target="_blank" rel="noreferrer">
         <ExternalLink size={14} /> Open {name}
       </a>

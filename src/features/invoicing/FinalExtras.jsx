@@ -123,7 +123,7 @@ export default function FinalExtras({ jobId, value, onChange, disabled }) {
       {site?.photos.length ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
           {site.photos.map((photo) => (
-            <PhotoThumb key={photo.id} oppId={jobId} photo={photo} />
+            <PhotoThumb key={photo.id} oppId={jobId} photo={photo} gallery={site.photos} />
           ))}
         </div>
       ) : null}

@@ -137,7 +137,7 @@ export default function CustomerDatesPage() {
                 <label htmlFor="dates-name">Your name</label>
                 <input id="dates-name" value={name} maxLength={120} required autoComplete="name" onChange={(e) => setName(e.target.value)} />
               </div>
-              <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy || dayCount === 0 || !name.trim()}>
+              <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 14 }} disabled={busy || dayCount === 0 || !name.trim()}>
                 {busy ? "Sending…" : dayCount ? `Send ${dayCount} day${dayCount === 1 ? "" : "s"}` : "Tick at least one day"}
               </button>
             </form>

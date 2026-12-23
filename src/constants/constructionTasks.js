@@ -111,6 +111,7 @@ export const CONSTRUCTION_TASKS = [
   },
   { key: "labelling", label: "Labelling", title: "Labelling", description: "Labels and signage the installation standard calls for.", items: LABELLING_ITEMS, blocker: (t) => allTicked(LABELLING_ITEMS)(t) },
   { key: "commissioning", label: "Commissioning", title: "Commissioning", description: "Test, energise and hand over.", items: COMMISSIONING_ITEMS, blocker: (t) => allTicked(COMMISSIONING_ITEMS)(t) },
+  { key: "cleanup", label: "Site clean-up", title: "Site clean-up", description: "Leave the site as you found it.", items: CLEANUP_ITEMS, blocker: (t) => allTicked(CLEANUP_ITEMS)(t) },
   {
     key: "green_deal_photos",
     label: "Green Deal photos",
@@ -118,7 +119,6 @@ export const CONSTRUCTION_TASKS = [
     description: "Installation photos uploaded against the Green Deal job.",
     blocker: (t) => (t.uploaded ? "" : "Tick that the photos are uploaded."),
   },
-  { key: "cleanup", label: "Site clean-up", title: "Site clean-up", description: "Leave the site as you found it.", items: CLEANUP_ITEMS, blocker: (t) => allTicked(CLEANUP_ITEMS)(t) },
   {
     key: "serials",
     label: "Warranty & serial numbers",
@@ -182,7 +182,7 @@ greenDeal.blocker = (t, r) => {
 export const CONSTRUCTION_TABS = [
   { key: "scheduling", label: "Crew & dates", title: "Crew and dates", description: "Find a crew, record the days the customer can do and book the crew on them.", tasks: ["crew_availability", "customer_slots", "lock_crew"] },
   { key: "prestart", label: "Pre-start", title: "Before leaving for site", description: "Job pack, bill of quantities, tools and safety paperwork.", tasks: ["job_details", "boq_signoff", "tools", "swms"] },
-  { key: "onsite", label: "Install & commission", title: "Install and commission", description: "The work on site, from the first panel to a clean driveway.", tasks: ["installation", "labelling", "commissioning", "green_deal_photos", "cleanup"] },
+  { key: "onsite", label: "Install & commission", title: "Install and commission", description: "The work on site, from the first panel to a clean driveway.", tasks: ["installation", "labelling", "commissioning", "cleanup", "green_deal_photos"] },
   { key: "extras", label: "Extra materials", title: "Extra materials", description: "Anything used beyond the accepted quote.", tasks: ["extra_materials"] },
   { key: "warranty", label: "Warranty & handover", title: "Warranty and handover", description: "Serial numbers and warranties, then the handover pack to the client.", tasks: ["serials", "handover", "share_docs"] },
 ];

@@ -105,7 +105,7 @@ export default function ApprovalsPage() {
           />
         ) : (
           <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
-            <table className="table clickable">
+            <table className="table clickable stack">
               <thead>
                 <tr>
                   <th>Job</th>
@@ -133,8 +133,8 @@ export default function ApprovalsPage() {
                           {job.customer}
                         </div>
                       </td>
-                      <td>{job.salesperson?.name ?? <span className="row-meta">-</span>}</td>
-                      <td>
+                      <td data-label="Owner">{job.salesperson?.name ?? <span className="row-meta">-</span>}</td>
+                      <td data-label="Approvals">
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                           {approvalItems(job).length ? (
                             approvalItems(job).map((item) => (
@@ -147,7 +147,7 @@ export default function ApprovalsPage() {
                           )}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Progress">
                         {progress.total ? (
                           <>
                             <span className="row-meta">{progress.label}</span>
@@ -159,7 +159,7 @@ export default function ApprovalsPage() {
                           <span className="row-meta">-</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Waiting On">
                         <span className="row-meta">{next ?? "-"}</span>
                         {flagged.map((line) => (
                           <div key={line} className="row-meta" style={{ color: "var(--warning)" }}>
@@ -167,7 +167,7 @@ export default function ApprovalsPage() {
                           </div>
                         ))}
                       </td>
-                      <td>
+                      <td data-label="SLA">
                         {sla ? (
                           <Badge tone={sla.tone} title={job.slaDueAt ? `Due ${formatDate(job.slaDueAt, { withTime: true })}` : undefined}>
                             {sla.label}
@@ -176,7 +176,7 @@ export default function ApprovalsPage() {
                           <span className="row-meta">-</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <Badge tone={status.tone}>{status.label}</Badge>
                         {idle ? (
                           <div style={{ marginTop: 4 }}>

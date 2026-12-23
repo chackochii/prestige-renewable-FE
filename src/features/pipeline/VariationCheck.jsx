@@ -12,7 +12,7 @@
 // price, or to a new price typed in. The outcome of the check is written to
 // the job history, including when there is nothing to report.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { BadgeDollarSign, CircleCheck, History, Receipt, TrendingDown } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
@@ -22,7 +22,7 @@ import SectionHead from "@/components/SectionHead";
 import { quoteVariations } from "@/helpers/quote";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { fetchPriceList } from "@/slices/priceListSlice";
+import usePriceList from "@/hooks/usePriceList";
 import { addOpportunityHistoryEntry, updateQuoteItem } from "@/slices/leadsSlice";
 import { useNotifications } from "@/hooks/useNotifications";
 
@@ -63,18 +63,10 @@ export default function VariationCheck({ opp, canEdit }) {
   const dispatch = useAppDispatch();
   const { notify, error: notifyError } = useNotifications();
   const quote = useAppSelector((s) => s.leads.quote);
-  const catalogItems = useAppSelector((s) => s.priceList.items);
-  const catalogStatus = useAppSelector((s) => s.priceList.status);
-  const priceListUnit = useAppSelector((s) => s.priceList.unitId);
+  const { items: catalogItems, status: catalogStatus } = usePriceList(opp?.businessUnitId ?? null);
   const [priceDrafts, setPriceDrafts] = useState({});
   const [busyItemId, setBusyItemId] = useState(null);
   const [recording, setRecording] = useState(false);
-
-  useEffect(() => {
-    if (catalogStatus === "loading") return;
-    const unitId = opp?.businessUnitId ?? null;
-    if (catalogStatus === "idle" || (unitId && priceListUnit !== unitId)) dispatch(fetchPriceList(unitId));
-  }, [catalogStatus, priceListUnit, opp?.businessUnitId, dispatch]);
 
   const v = useMemo(() => quoteVariations(quote, catalogItems), [quote, catalogItems]);
 

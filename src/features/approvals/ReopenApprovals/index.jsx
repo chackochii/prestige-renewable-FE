@@ -1,8 +1,8 @@
 // Reopen Approvals (UAT exit logic AP-04, Oct 2026): once the job has been
-// sent to Procurement its approvals are read-only; restricted roles can open
+// sent to Product Allocation its approvals are read-only; restricted roles can open
 // them again, with a reason. The job goes back to the Approvals stage,
 // Procurement is notified and any purchase orders already raised are flagged
-// for review. It is sent on again with Send to Procurement.
+// for review. It is sent on again with Send to Product Allocation.
 //
 // `job` - the approvals record; `onReopen(reason)` reopens and resolves false
 // when it could not; `canReopen` - the person holds approvals.approve.

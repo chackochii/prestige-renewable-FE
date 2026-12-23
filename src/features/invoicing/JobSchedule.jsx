@@ -39,6 +39,7 @@ import {
 import { oppTitle } from "@/helpers/opportunity";
 import { changeInvoice, fetchPlan, raiseInvoice, savePlan } from "@/slices/invoicingSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { contractIncGstOf } from "@/helpers/invoiceContract";
 
 // Extras not yet on an invoice have no place in the API yet, so they are remembered in this browser.
 const readStored = (key) => {
@@ -61,7 +62,7 @@ const describe = (label, percent, extras) => `${label} (${percent}% of contract)
 export default function JobSchedule({ job, unit, payments, canCreate, canUpdate, onAction, onBack, onError, onNotice }) {
   const dispatch = useAppDispatch();
   const extrasKey = `invoice-extras:${job.id}`;
-  const contract = Number(job.acceptedValue) || 0;
+  const contract = contractIncGstOf(job);
   const jobPayments = payments.filter((p) => p.job.id === job.id);
 
   const serverPlan = useAppSelector((s) => s.invoicing.plans[job.id]);

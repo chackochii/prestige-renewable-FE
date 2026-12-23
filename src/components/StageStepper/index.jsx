@@ -4,6 +4,7 @@
 // `viewableStageIds` comes from helpers/stageAccess, and the API refuses its
 // work endpoints regardless.
 
+import { useEffect, useRef } from "react";
 import { Check, Lock } from "lucide-react";
 import { STAGES } from "@/constants/stages";
 
@@ -12,9 +13,18 @@ export default function StageStepper({ stage, viewStage, enabledStageIds, viewab
   const viewing = Number(viewStage) || current;
   const enabled = enabledStageIds?.length ? enabledStageIds.map(Number) : STAGES.map((s) => s.id);
   const viewable = viewableStageIds?.length ? viewableStageIds.map(Number) : null;
+  const row = useRef(null);
+
+  // On a narrow screen the steps scroll sideways: start with the stage being looked at in view.
+  useEffect(() => {
+    const box = row.current;
+    const step = box?.querySelector(".step.current, .step.viewing");
+    if (!box || !step || box.scrollWidth <= box.clientWidth) return;
+    box.scrollLeft = Math.max(0, step.offsetLeft - (box.clientWidth - step.offsetWidth) / 2);
+  }, [current, viewing]);
 
   return (
-    <div className="stepper" aria-label="Opportunity stages">
+    <div className="stepper" aria-label="Opportunity stages" ref={row}>
       {STAGES.map((s, index) => {
         const runs = enabled.includes(s.id);
         const allowed = viewable === null || viewable.includes(s.id);

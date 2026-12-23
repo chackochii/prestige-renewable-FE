@@ -23,6 +23,7 @@ import {
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import Field from "@/components/Field";
+import FileLink from "@/components/FileLink";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import ProgressForm from "./ProgressForm";
@@ -77,15 +78,15 @@ const errText = (err, fallback) => (typeof err === "string" ? err : err?.message
  * One supplied file: open or download it, and — for the person who asked for
  * it — file a copy into the job's own attachments so they can work with it.
  */
-function FileRow({ file, canFile, filing, onFile }) {
+function FileRow({ file, files, canFile, filing, onFile }) {
   const [category, setCategory] = useState(FILING_CATEGORIES[0].key);
   return (
     <div className="list-row document-file">
       <span style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0 }}>
         <Paperclip size={14} />
-        <a href={file.url} target="_blank" rel="noreferrer" className="row-title">
+        <FileLink file={file} files={files} className="row-title">
           {file.filename}
-        </a>
+        </FileLink>
       </span>
       <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <a href={file.url} download className="btn btn-ghost btn-sm" target="_blank" rel="noreferrer">
@@ -519,6 +520,7 @@ export default function RequestDetail({ request: opened, onClose, timeZone }) {
                     <FileRow
                       key={file.id}
                       file={file}
+                      files={files}
                       canFile={isRequester(request, user)}
                       filing={filing === file.id}
                       onFile={fileOnJob}
@@ -535,10 +537,11 @@ export default function RequestDetail({ request: opened, onClose, timeZone }) {
                 </div>
                 {(response?.attachments || [])
                   .filter((f) => !f.documentKey)
-                  .map((file) => (
+                  .map((file, _i, others) => (
                     <FileRow
                       key={file.id}
                       file={file}
+                      files={others}
                       canFile={isRequester(request, user)}
                       filing={filing === file.id}
                       onFile={fileOnJob}

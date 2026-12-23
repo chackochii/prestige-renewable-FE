@@ -179,12 +179,12 @@ export default function CrewFormPanel({ tab, defs, opp, record, canEdit, job }) 
   const sends = (state.sends || []).slice(-3).reverse();
 
   return (
-    <section className="card card-pad" style={{ background: "var(--surface-2)", marginTop: 24 }}>
+    <section className="card card-pad" style={{ background: "var(--surface-2)", marginBottom: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <h3 style={{ margin: 0 }}>Send this to the crew</h3>
+        <h3 style={{ margin: 0, fontWeight: 600, fontSize: "calc(15px * var(--text-scale))" }}>Send this to the crew</h3>
         {state.submittedAt ? <Badge tone="success">Crew submitted</Badge> : state.sentAt ? <Badge tone="warning">Waiting for the crew</Badge> : <Badge tone="neutral">Not sent</Badge>}
       </div>
-      <p className="sub">The crew get their own form for {tab.label.toLowerCase()}: they {INTRO[tab.key]}, then submit it. What they enter appears in the tasks above.</p>
+      <p className="sub">The crew get their own form for {tab.label.toLowerCase()}: they {INTRO[tab.key]}, then submit it. What they enter appears in the tasks below.</p>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {notice ? <Alert tone="info">{notice}</Alert> : null}
@@ -197,7 +197,7 @@ export default function CrewFormPanel({ tab, defs, opp, record, canEdit, job }) 
         </Alert>
       ) : null}
 
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+      <div className="crew-fields">
         <Field label="Crew" hint="from the Control Centre">
           <select
             disabled={!canEdit}
@@ -262,7 +262,7 @@ export default function CrewFormPanel({ tab, defs, opp, record, canEdit, job }) 
           </div>
           {state.submittedAt ? (
             <Alert tone="success" style={{ marginTop: 8 }}>
-              <Check size={14} /> Submitted by {state.submittedBy || "the crew"} on {formatDate(state.submittedAt, { withTime: true })}. Check what they entered above, then mark each task complete.
+              <Check size={14} /> Submitted by {state.submittedBy || "the crew"} on {formatDate(state.submittedAt, { withTime: true })}. Check what they entered in the tasks below, then mark each one complete.
             </Alert>
           ) : (
             <p className="row-meta" style={{ marginTop: 6 }}>Waiting for the crew to submit. This page checks for their changes every few seconds.</p>

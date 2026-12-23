@@ -4,13 +4,19 @@
 // Both appear on the Crew availability page; the construction tasks offer internal
 // crews first and external ones when none is available. The crews are kept on
 // the server; changing the lists needs admin.update.
+//
+// Same pattern as Suppliers: a read-only list, "Add crew" in the header, and
+// add / edit / remove through dialogs.
 
 import { useState } from "react";
-import { Plus, Save, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import AdminNav from "@/components/AdminNav";
 import Alert from "@/components/Alert";
+import Badge from "@/components/Badge";
+import EmptyState from "@/components/EmptyState";
 import Field from "@/components/Field";
 import LoadingState from "@/components/LoadingState";
+import Modal from "@/components/Modal";
 import NumberInput from "@/components/NumberInput";
 import PageHeader from "@/components/PageHeader";
 import { PERMISSIONS } from "@/constants/permissions";
@@ -32,128 +38,112 @@ const SECTIONS = {
   internal: {
     title: "Internal crews",
     blurb: "The unit's own installation crews. Checked first when a job is scheduled.",
-    nameLabel: "New internal crew",
+    nameLabel: "Crew name",
     placeholder: "e.g. Crew C",
     empty: "No internal crews yet.",
   },
   external: {
     title: "External crews",
     blurb: "Contractor teams used when no internal crew is available.",
-    nameLabel: "New external crew",
+    nameLabel: "Team or company",
     placeholder: "e.g. Sparky Installs",
     empty: "No external crews yet.",
   },
 };
 
-const FIELDS = ["name", "leadName", "members", "email", "whatsapp", "active"];
-const dirtyOf = (draft, crew) => FIELDS.some((f) => (draft[f] ?? "") !== (crew[f] ?? ""));
+const blank = (type) => ({ type, name: "", leadName: "", members: 2, email: "", whatsapp: "", active: true });
 
-// One crew's row: edits are held here until Save, then sent to the server.
-function CrewRow({ crew, all, canEdit, onSave, onRemove }) {
-  const [draft, setDraft] = useState(crew);
-  const [busy, setBusy] = useState(false);
+// Add (no `crew`) or edit (`crew`) one crew. The type can be picked when adding and is fixed afterwards.
+function CrewModal({ crew, startType, all, onSave, onClose }) {
+  const editing = Boolean(crew);
+  const [form, setForm] = useState(() => (crew ? { ...blank(crew.type), ...crew, leadName: crew.leadName || "", email: crew.email || "", whatsapp: crew.whatsapp || "" } : blank(startType)));
+  const [tried, setTried] = useState(false);
   const [error, setError] = useState("");
-  const set = (change) => setDraft((d) => ({ ...d, ...change }));
-  const dirty = dirtyOf(draft, crew);
-  const taken = all.some((c) => c.id !== crew.id && c.name.trim().toLowerCase() === draft.name.trim().toLowerCase());
-  const bad = !draft.name.trim() || taken || emailError(draft.email) || whatsappError(draft.whatsapp);
+  const [saving, setSaving] = useState(false);
+  const set = (change) => setForm((f) => ({ ...f, ...change }));
+  const meta = SECTIONS[form.type];
+
+  const nameProblem = !form.name.trim()
+    ? "Enter the crew's name."
+    : all.some((c) => c.id !== crew?.id && c.name.trim().toLowerCase() === form.name.trim().toLowerCase())
+      ? "A crew with that name exists."
+      : "";
+  const email = emailError(form.email);
+  const whatsapp = whatsappError(form.whatsapp);
 
   const save = async () => {
-    setBusy(true);
+    setTried(true);
+    if (nameProblem || email || whatsapp) return;
+    setSaving(true);
     setError("");
     try {
-      const saved = await onSave(crew.id, { name: draft.name.trim(), leadName: draft.leadName, members: Number(draft.members) || 1, email: draft.email, whatsapp: draft.whatsapp, active: draft.active });
-      setDraft(saved);
+      await onSave({
+        ...(editing ? {} : { type: form.type }),
+        name: form.name.trim(),
+        leadName: form.leadName.trim(),
+        members: Number(form.members) || 1,
+        email: form.email.trim(),
+        whatsapp: form.whatsapp.trim(),
+        active: form.active,
+      });
     } catch (err) {
       setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await onRemove(crew.id);
-    } catch (err) {
-      setError(err.message);
-      setBusy(false);
+      setSaving(false);
     }
   };
 
   return (
-    <tr>
-      <td>
-        <input aria-label="Name" disabled={!canEdit} value={draft.name} onChange={(e) => set({ name: e.target.value })} />
-        {taken ? <div className="field-error">A crew with that name exists.</div> : null}
-        {error ? <div className="field-error">{error}</div> : null}
-      </td>
-      <td>
-        <input aria-label="Crew lead" disabled={!canEdit} value={draft.leadName || ""} onChange={(e) => set({ leadName: e.target.value })} />
-      </td>
-      <td>
-        <NumberInput value={draft.members} min={1} disabled={!canEdit} onChange={(v) => set({ members: v })} />
-      </td>
-      <td>
-        <input type="email" aria-label="Email" disabled={!canEdit} value={draft.email || ""} placeholder="name@example.com" aria-invalid={Boolean(emailError(draft.email))} onChange={(e) => set({ email: e.target.value })} />
-        {emailError(draft.email) ? <div className="field-error">{emailError(draft.email)}</div> : null}
-      </td>
-      <td>
-        <input type="tel" aria-label="WhatsApp number" disabled={!canEdit} value={draft.whatsapp || ""} placeholder="+61 4xx xxx xxx" aria-invalid={Boolean(whatsappError(draft.whatsapp))} onChange={(e) => set({ whatsapp: e.target.value })} />
-        {whatsappError(draft.whatsapp) ? <div className="field-error">{whatsappError(draft.whatsapp)}</div> : null}
-      </td>
-      <td>
-        <input type="checkbox" aria-label="Active" disabled={!canEdit} checked={Boolean(draft.active)} onChange={(e) => set({ active: e.target.checked })} />
-      </td>
-      <td style={{ whiteSpace: "nowrap" }}>
-        {canEdit ? (
-          <>
-            {dirty ? (
-              <button type="button" className="btn btn-primary btn-sm" disabled={busy || Boolean(bad)} onClick={save}>
-                <Save size={14} /> Save
-              </button>
-            ) : null}
-            <button type="button" className="btn btn-ghost btn-sm" aria-label={`Remove ${crew.name}`} disabled={busy} onClick={remove}>
-              <Trash2 size={14} />
-            </button>
-          </>
-        ) : null}
-      </td>
-    </tr>
+    <Modal
+      title={editing ? `Edit ${crew.name}` : "Add a crew"}
+      body="Crews show on the Crew availability page and can be picked when a job is scheduled."
+      onClose={onClose}
+      actions={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={saving}>
+            {saving ? "Saving…" : editing ? "Save changes" : "Add crew"}
+          </button>
+        </>
+      }
+    >
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+      <div className="form-grid">
+        <Field label="Type">
+          <select value={form.type} disabled={editing} onChange={(e) => set({ type: e.target.value })}>
+            <option value="internal">Internal (own crew)</option>
+            <option value="external">External (contractor)</option>
+          </select>
+        </Field>
+        <Field label="People">
+          <NumberInput value={form.members} min={1} onChange={(v) => set({ members: v })} />
+        </Field>
+        <Field label={meta.nameLabel} required error={tried ? nameProblem : ""}>
+          <input value={form.name} maxLength={120} placeholder={meta.placeholder} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        <Field label="Crew lead" hint="optional">
+          <input value={form.leadName} maxLength={120} onChange={(e) => set({ leadName: e.target.value })} />
+        </Field>
+        <Field label="Email" hint="optional" error={email}>
+          <input type="email" value={form.email} maxLength={200} placeholder="name@example.com" onChange={(e) => set({ email: e.target.value })} />
+        </Field>
+        <Field label="WhatsApp" hint="optional" error={whatsapp}>
+          <input type="tel" value={form.whatsapp} maxLength={30} placeholder="+61 4xx xxx xxx" onChange={(e) => set({ whatsapp: e.target.value })} />
+        </Field>
+        <label className="check span-2">
+          <input type="checkbox" checked={Boolean(form.active)} onChange={(e) => set({ active: e.target.checked })} /> Active — can be picked for new jobs
+        </label>
+      </div>
+    </Modal>
   );
 }
 
-function CrewSection({ type, crews, onAdd, onSave, onRemove, canEdit }) {
+function CrewSection({ type, crews, canEdit, onEdit, onRemove, onAdd }) {
   const meta = SECTIONS[type];
-  const [name, setName] = useState("");
-  const [leadName, setLeadName] = useState("");
-  const [members, setMembers] = useState(2);
-  const [email, setEmail] = useState("");
-  const [whatsapp, setWhatsapp] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const mine = crews.filter((c) => c.type === type);
   const active = mine.filter((c) => c.active);
   const people = active.reduce((n, c) => n + (Number(c.members) || 0), 0);
-  const taken = crews.some((c) => c.name.trim().toLowerCase() === name.trim().toLowerCase());
-  const contactBad = Boolean(emailError(email) || whatsappError(whatsapp));
-
-  const add = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await onAdd({ name: name.trim(), type, leadName: leadName.trim(), members: Number(members) || 1, email: email.trim(), whatsapp: whatsapp.trim(), active: true });
-      setName("");
-      setLeadName("");
-      setMembers(2);
-      setEmail("");
-      setWhatsapp("");
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="card card-pad" style={{ marginBottom: 16 }}>
@@ -164,54 +154,65 @@ function CrewSection({ type, crews, onAdd, onSave, onRemove, canEdit }) {
         {meta.blurb} {active.length} active, {people} {people === 1 ? "person" : "people"}.
       </p>
       {mine.length === 0 ? (
-        <p className="lede">{meta.empty}</p>
+        <EmptyState
+          title={meta.empty}
+          body={canEdit ? "Add the first one to see it on the Crew availability page." : ""}
+          action={
+            canEdit ? (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onAdd(type)}>
+                <Plus size={14} /> Add crew
+              </button>
+            ) : null
+          }
+        />
       ) : (
         <div className="table-wrap">
-          <table className="table">
+          <table className="table stack crew-table">
             <thead>
               <tr>
                 <th>{type === "internal" ? "Crew" : "Team or company"}</th>
                 <th>Crew lead</th>
                 <th>People</th>
-                <th>Email</th>
-                <th>WhatsApp</th>
-                <th>Active</th>
-                <th />
+                <th>Contact</th>
+                <th>Status</th>
+                {canEdit ? <th /> : null}
               </tr>
             </thead>
             <tbody>
               {mine.map((c) => (
-                <CrewRow key={`${c.id}-${c.name}-${c.members}-${c.email}-${c.whatsapp}-${c.leadName}-${c.active}`} crew={c} all={crews} canEdit={canEdit} onSave={onSave} onRemove={onRemove} />
+                <tr key={c.id} onClick={canEdit ? () => onEdit(c) : undefined}>
+                  <td data-label="Crew">
+                    <div className="row-title">{c.name}</div>
+                  </td>
+                  <td data-label="Crew lead">{c.leadName || "—"}</td>
+                  <td data-label="People">{c.members}</td>
+                  <td data-label="Contact">
+                    {c.email || c.whatsapp ? (
+                      <div className="crew-contact">
+                        {c.email ? <div>{c.email}</div> : null}
+                        {c.whatsapp ? <div className={c.email ? "row-meta" : undefined}>{c.whatsapp}</div> : null}
+                      </div>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td data-label="Status">{c.active ? <Badge tone="success">Active</Badge> : <Badge tone="neutral">Inactive</Badge>}</td>
+                  {canEdit ? (
+                    <td data-label="" className="row-actions-cell">
+                      <button type="button" className="btn btn-sm btn-ghost" aria-label={`Edit ${c.name}`} onClick={(e) => { e.stopPropagation(); onEdit(c); }}>
+                        <Pencil size={14} />
+                      </button>
+                      <button type="button" className="btn btn-sm btn-ghost" aria-label={`Remove ${c.name}`} onClick={(e) => { e.stopPropagation(); onRemove(c); }}>
+                        <Trash2 size={14} />
+                      </button>
+                    </td>
+                  ) : null}
+                </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {canEdit ? (
-        <>
-          {error ? <Alert tone="danger" style={{ marginTop: 12 }}>{error}</Alert> : null}
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", marginTop: 16 }}>
-            <Field label={meta.nameLabel} error={taken ? "A crew with that name exists." : ""}>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder={meta.placeholder} />
-            </Field>
-            <Field label="Crew lead" hint="optional">
-              <input value={leadName} onChange={(e) => setLeadName(e.target.value)} />
-            </Field>
-            <Field label="People">
-              <NumberInput value={members} min={1} onChange={setMembers} />
-            </Field>
-            <Field label="Email" hint="optional" error={emailError(email)}>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
-            </Field>
-            <Field label="WhatsApp" hint="optional" error={whatsappError(whatsapp)}>
-              <input type="tel" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="+61 4xx xxx xxx" />
-            </Field>
-            <button type="button" className="btn btn-primary" disabled={!name.trim() || taken || contactBad || busy} onClick={add}>
-              <Plus size={14} /> {busy ? "Adding…" : `Add ${type} crew`}
-            </button>
-          </div>
-        </>
-      ) : null}
     </div>
   );
 }
@@ -220,9 +221,42 @@ export default function CrewsPage() {
   const { hasPermission } = useAuth();
   const canEdit = hasPermission(PERMISSIONS.ADMIN_UPDATE);
   const { crews, crewsStatus, crewsError, addCrew, editCrew, removeCrew, reloadCrews } = useCrewCalendar();
+  const [editing, setEditing] = useState(null); // { crew } to edit, or { type } to add
+  const [removing, setRemoving] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [removeError, setRemoveError] = useState("");
+
+  const saveCrew = async (body) => {
+    if (editing.crew) await editCrew(editing.crew.id, body);
+    else await addCrew({ ...body });
+    setEditing(null);
+  };
+  const confirmRemove = async () => {
+    setBusy(true);
+    setRemoveError("");
+    try {
+      await removeCrew(removing.id);
+      setRemoving(null);
+    } catch (err) {
+      setRemoveError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
-      <PageHeader title="Crews" />
+      <PageHeader
+        title="Crews"
+        description="Internal crews are checked first when a job is scheduled; external teams fill the gaps."
+        actions={
+          canEdit ? (
+            <button type="button" className="btn btn-primary" onClick={() => setEditing({ type: "internal" })}>
+              <Plus size={14} /> Add crew
+            </button>
+          ) : null
+        }
+      />
       <AdminNav />
       {crewsStatus === "failed" ? (
         <Alert tone="danger">
@@ -236,10 +270,43 @@ export default function CrewsPage() {
         <LoadingState label="Loading crews…" />
       ) : (
         <>
-          <CrewSection type="internal" crews={crews} onAdd={addCrew} onSave={editCrew} onRemove={removeCrew} canEdit={canEdit} />
-          <CrewSection type="external" crews={crews} onAdd={addCrew} onSave={editCrew} onRemove={removeCrew} canEdit={canEdit} />
+          {["internal", "external"].map((type) => (
+            <CrewSection
+              key={type}
+              type={type}
+              crews={crews}
+              canEdit={canEdit}
+              onAdd={(t) => setEditing({ type: t })}
+              onEdit={(crew) => setEditing({ crew })}
+              onRemove={(crew) => {
+                setRemoveError("");
+                setRemoving(crew);
+              }}
+            />
+          ))}
         </>
       )}
+      {editing ? <CrewModal crew={editing.crew} startType={editing.type} all={crews} onSave={saveCrew} onClose={() => setEditing(null)} /> : null}
+      {removing ? (
+        <Modal
+          confirmClose={false}
+          title={`Remove ${removing.name}?`}
+          body="The crew is taken off the lists. If it has bookings you may need to clear them first, or set the crew inactive instead."
+          onClose={() => setRemoving(null)}
+          actions={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setRemoving(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" onClick={confirmRemove} disabled={busy}>
+                {busy ? "Removing…" : "Remove"}
+              </button>
+            </>
+          }
+        >
+          {removeError ? <Alert tone="danger">{removeError}</Alert> : null}
+        </Modal>
+      ) : null}
     </>
   );
 }

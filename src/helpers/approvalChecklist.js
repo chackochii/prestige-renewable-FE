@@ -107,7 +107,7 @@ export function approvalConditions(job) {
 }
 
 /**
- * What stands between the job and Send to Procurement (UAT exit logic, Oct
+ * What stands between the job and Send to Product Allocation (UAT exit logic, Oct
  * 2026): every applicable approval complete, evidence on the recorded ones,
  * and finance not lodged against a quote that has since changed. The
  * conditions are reviewed in the confirmation itself.

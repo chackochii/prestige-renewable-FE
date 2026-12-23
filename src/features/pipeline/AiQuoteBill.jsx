@@ -16,6 +16,7 @@ import { useRef } from "react";
 import { ExternalLink, FileText, Upload } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
+import FileLink from "@/components/FileLink";
 import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
 import { formatDate } from "@/helpers/dateTimeHelpers";
@@ -59,9 +60,9 @@ export function BillPicker({ bills, selectedId, onSelect, onUpload, uploading, d
                   </span>
                 </span>
                 {bill.url ? (
-                  <a href={bill.url} target="_blank" rel="noreferrer" className="row-meta" onClick={(e) => e.stopPropagation()}>
+                  <FileLink file={bill} files={bills} className="row-meta" onClick={(e) => e.stopPropagation()}>
                     Open <ExternalLink size={12} />
-                  </a>
+                  </FileLink>
                 ) : null}
               </label>
             );

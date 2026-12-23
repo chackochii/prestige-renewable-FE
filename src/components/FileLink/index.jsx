@@ -1,0 +1,39 @@
+// A link to an uploaded file. A picture opens in the page's image viewer (with
+// Previous / Next through the pictures in `files`, the list it sits in); any other
+// file opens in a new tab as before. The link keeps its address, so opening it in
+// a new tab from the right-click menu still works.
+//
+//   <FileLink file={file} files={allFilesInThisList} className="row-title">{file.filename}</FileLink>
+
+import { isImageFile } from "@/helpers/imageFile";
+import { useImageViewer } from "@/hooks/useImageViewer";
+
+const nameOf = (f) => f.filename || f.name || "Image";
+const imageOf = (f) => ({ name: nameOf(f), src: f.url });
+const viewable = (f) => Boolean(f?.url) && isImageFile({ mime: f.mime || f.contentType, type: f.type, filename: f.filename, name: f.name });
+
+export default function FileLink({ file, files, children, onClick, ...rest }) {
+  const { show, viewer } = useImageViewer();
+  if (!file?.url || !viewable(file)) {
+    return (
+      <a href={file?.url} target="_blank" rel="noreferrer" onClick={onClick} {...rest}>
+        {children}
+      </a>
+    );
+  }
+  const open = (e) => {
+    onClick?.(e);
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    const list = (files?.length ? files : [file]).filter(viewable);
+    show(list.map(imageOf), Math.max(list.findIndex((f) => (f.id ?? f.url) === (file.id ?? file.url)), 0));
+  };
+  return (
+    <>
+      <a href={file.url} target="_blank" rel="noreferrer" onClick={open} title={rest.title ?? `View ${nameOf(file)}`} {...rest}>
+        {children}
+      </a>
+      {viewer}
+    </>
+  );
+}

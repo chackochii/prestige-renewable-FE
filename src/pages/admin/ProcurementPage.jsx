@@ -92,7 +92,7 @@ export default function ProcurementPage() {
           />
         ) : (
           <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
-            <table className="table clickable">
+            <table className="table clickable stack">
               <thead>
                 <tr>
                   <th>Job</th>
@@ -112,8 +112,8 @@ export default function ProcurementPage() {
                         <div className="row-title">{job.number}</div>
                         <div className="row-meta">{job.customer}</div>
                       </td>
-                      <td>{job.enteredAt ? formatDate(job.enteredAt) : "-"}</td>
-                      <td>
+                      <td data-label="Entered">{job.enteredAt ? formatDate(job.enteredAt) : "-"}</td>
+                      <td data-label="SLA">
                         {sla ? (
                           <Badge tone={sla.tone} title={job.slaDueAt ? `Due ${formatDate(job.slaDueAt)}` : undefined}>
                             {sla.label}
@@ -122,7 +122,7 @@ export default function ProcurementPage() {
                           <span className="row-meta">Moved on</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Materials">
                         <Badge tone={status.tone}>{status.label}</Badge>
                       </td>
                     </tr>

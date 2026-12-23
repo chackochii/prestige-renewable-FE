@@ -7,6 +7,7 @@
 
 import { Download, Paperclip } from "lucide-react";
 import Badge from "@/components/Badge";
+import FileLink from "@/components/FileLink";
 import RequestStatusBadge from "./RequestStatusBadge";
 import {
   contextualAction,
@@ -99,9 +100,9 @@ export default function RequestResponseCard({ request, user, timeZone, onOpen })
                 <span className={`rr-value${files.length ? "" : " is-missing"}`}>
                   {files.length ? (
                     files.map((file) => (
-                      <a key={file.id} href={file.url} download target="_blank" rel="noreferrer" className="rr-file">
+                      <FileLink key={file.id} file={file} files={files} className="rr-file">
                         <Paperclip size={12} /> {file.filename} <Download size={12} />
-                      </a>
+                      </FileLink>
                     ))
                   ) : (
                     <>Not supplied yet</>

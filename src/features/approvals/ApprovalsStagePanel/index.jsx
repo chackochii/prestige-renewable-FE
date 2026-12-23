@@ -28,7 +28,7 @@ export default function ApprovalsStagePanel({ opp, unit, canEdit = false, onMove
   const { hasPermission, user } = useAuth();
   const dispatch = useAppDispatch();
   const { notify, error: notifyError } = useNotifications();
-  // Send to Procurement (the confirmation, with the conditions reviewed, is the
+  // Send to Product Allocation (the confirmation, with the conditions reviewed, is the
   // workflow's): the job moves on, procurement is told, and the approvals are read again.
   const proceed = async ({ conditionsReviewed = false } = {}) => {
     try {

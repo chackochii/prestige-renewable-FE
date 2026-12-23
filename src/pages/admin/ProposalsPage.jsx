@@ -149,7 +149,7 @@ export default function ProposalsPage() {
           />
         ) : (
           <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
-            <table className="table clickable">
+            <table className="table clickable stack">
               <thead>
                 <tr>
                   <th>Job</th>
@@ -173,7 +173,7 @@ export default function ProposalsPage() {
                           {opportunity.siteSuburb ? ` · ${opportunity.siteSuburb}` : ""}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Quote">
                         {quote ? (
                           <>
                             <div className="row-title">{quote.grandTotal !== null ? formatCurrency(quote.grandTotal, { withCents: true }) : "-"}</div>
@@ -185,11 +185,11 @@ export default function ProposalsPage() {
                           <Badge tone="warning">No saved quote</Badge>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Proposal">
                         <Badge tone={status.tone}>{status.label}</Badge>
                         {proposal ? <div className="row-meta">{proposal.number}</div> : null}
                       </td>
-                      <td>
+                      <td data-label="Sent">
                         {proposal?.sentAt ? (
                           <>
                             <div>{formatDate(proposal.sentAt)}</div>
@@ -199,7 +199,7 @@ export default function ProposalsPage() {
                           <span className="row-meta">-</span>
                         )}
                       </td>
-                      <td>{opportunity.salesperson?.name ?? <span className="row-meta">Unassigned</span>}</td>
+                      <td data-label="Sales rep">{opportunity.salesperson?.name ?? <span className="row-meta">Unassigned</span>}</td>
                     </tr>
                   );
                 })}

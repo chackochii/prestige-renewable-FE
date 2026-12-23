@@ -12,6 +12,7 @@
 
 import { Paperclip } from "lucide-react";
 import Badge from "@/components/Badge";
+import FileLink from "@/components/FileLink";
 import { documentTypeLabel, siteVisitStatusMeta, siteVisitTask } from "@/constants/collaboration";
 import { SITE_PHOTOS_KEY, requesterItems } from "@/constants/inspectionReport";
 import InspectionReportView from "@/features/collaboration/InspectionReportView";
@@ -106,7 +107,7 @@ export default function SiteVisitSummary({ request, timeZone }) {
               const isImage = /\.(png|jpe?g|gif|webp|heic|avif)$/i.test(file.filename || "") || slot?.type === "image";
               return (
                 <figure key={file.id} className="site-photo">
-                  <a href={file.url} target="_blank" rel="noreferrer" title={`Open ${file.filename}`}>
+                  <FileLink file={file} files={photos} title={`Open ${file.filename}`}>
                     {isImage && file.url ? (
                       <img src={file.url} alt={slot?.label || file.filename} loading="lazy" />
                     ) : (
@@ -114,7 +115,7 @@ export default function SiteVisitSummary({ request, timeZone }) {
                         <Paperclip size={18} />
                       </span>
                     )}
-                  </a>
+                  </FileLink>
                   <figcaption>
                     <span className="row-title" title={file.filename}>
                       {slot ? slot.label : file.documentKey === SITE_PHOTOS_KEY ? "Site photos" : "Extra"}

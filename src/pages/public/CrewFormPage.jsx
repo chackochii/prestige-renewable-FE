@@ -13,6 +13,7 @@ import { Camera, Check, CheckCircle2, FileText, HardHat, Plus, Trash2, Upload } 
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import Field from "@/components/Field";
+import { useImageViewer } from "@/hooks/useImageViewer";
 import LoadingState from "@/components/LoadingState";
 import { unitLogo } from "@/helpers/brand";
 import { formatDate } from "@/helpers/dateTimeHelpers";
@@ -77,8 +78,10 @@ function needsOf(section, entry, photos, bills) {
 }
 
 // A photo: the crew's own pick is shown from the phone's copy; one already on the form is fetched.
-function Thumb({ token, photo, previews }) {
+// Pressing it shows it full size on the page (Previous / Next through `gallery`).
+function Thumb({ token, photo, previews, gallery }) {
   const [url, setUrl] = useState(previews.current.get(photo.id) || "");
+  const { show, viewer } = useImageViewer();
   useEffect(() => {
     if (url) return undefined;
     let live = true;
@@ -95,8 +98,20 @@ function Thumb({ token, photo, previews }) {
       if (made) URL.revokeObjectURL(made);
     };
   }, [token, photo.id, url]);
+  const view = () => {
+    const list = gallery?.length ? gallery : [photo];
+    show(
+      list.map((p) => (p.id === photo.id ? { name: p.name, src: url } : { name: p.name, load: () => fetchCrewFormPhoto(token, p.id) })),
+      Math.max(list.findIndex((p) => p.id === photo.id), 0),
+    );
+  };
   return url ? (
-    <img src={url} alt={photo.name} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 8, display: "block" }} />
+    <>
+      <button type="button" onClick={view} title={`View ${photo.name}`} aria-label={`View ${photo.name}`} style={{ display: "block", width: "100%", padding: 0, border: 0, background: "none", cursor: "zoom-in" }}>
+        <img src={url} alt={photo.name} style={{ width: "100%", aspectRatio: "1", objectFit: "cover", borderRadius: 8, display: "block" }} />
+      </button>
+      {viewer}
+    </>
   ) : (
     <div style={{ width: "100%", aspectRatio: "1", borderRadius: 8, background: "var(--surface-2)" }} aria-label="Loading photo" />
   );
@@ -181,9 +196,9 @@ function PhotoBox({ token, section, photos, taken, disabled, previews, onList })
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))", gap: 10, marginTop: 10 }}>
         {photos.map((p) => (
           <div key={p.id} style={{ position: "relative" }}>
-            <Thumb token={token} photo={p} previews={previews} />
+            <Thumb token={token} photo={p} previews={previews} gallery={photos} />
             {!disabled && p.mine ? (
-              <button type="button" className="btn btn-sm btn-ghost" aria-label={`Remove ${p.name}`} style={{ position: "absolute", top: 2, right: 2, padding: 6, background: "var(--surface)" }} onClick={() => up.take(p)}>
+              <button type="button" className="btn btn-sm btn-ghost thumb-remove" aria-label={`Remove ${p.name}`} onClick={() => up.take(p)}>
                 <Trash2 size={14} />
               </button>
             ) : null}
@@ -292,11 +307,11 @@ function SerialsFields({ section, entry, off, change }) {
       {rows.length ? (
         <div style={{ display: "grid", gap: 12 }}>
           {rows.map((r) => (
-            <div key={r.id} className="card card-pad" style={{ background: "var(--surface-2)" }}>
+            <div key={r.id} className="card card-pad stack-fields" style={{ background: "var(--surface-2)" }}>
               <Field label="Product" htmlFor={`${r.id}-product`}>
                 <input id={`${r.id}-product`} disabled={off} value={r.product} maxLength={200} placeholder="e.g. Hybrid inverter" onChange={(e) => setRow(r.id, { product: e.target.value })} />
               </Field>
-              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <div className="field-row">
                 <Field label="Serial number" htmlFor={`${r.id}-serial`}>
                   <input id={`${r.id}-serial`} disabled={off} value={r.serial} maxLength={120} autoCapitalize="characters" onChange={(e) => setRow(r.id, { serial: e.target.value })} />
                 </Field>
@@ -329,8 +344,8 @@ function SerialsFields({ section, entry, off, change }) {
 
 function HandoverFields({ section, entry, off, change }) {
   return (
-    <div style={{ marginTop: 12 }}>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+    <div className="stack-fields" style={{ marginTop: 12 }}>
+      <div className="field-row">
         <Field label="Given to" hint="the customer's name or email" htmlFor={`${section.key}-to`}>
           <input id={`${section.key}-to`} disabled={off} value={entry.sentTo || ""} maxLength={200} onChange={(e) => change(section.key, { sentTo: e.target.value })} />
         </Field>
@@ -519,8 +534,8 @@ export default function CrewFormPage() {
                   <p className="lede" style={{ margin: "6px 0 0" }}>{s.description}</p>
 
                   {s.dates ? (
-                    <div style={{ marginTop: 12 }}>
-                      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                    <div className="stack-fields" style={{ marginTop: 12 }}>
+                      <div className="field-row">
                         <Field label="Started" htmlFor={`${s.key}-start`}>
                           <input id={`${s.key}-start`} type="date" disabled={off} value={entry.startedOn || ""} onChange={(e) => change(s.key, { startedOn: e.target.value })} />
                         </Field>

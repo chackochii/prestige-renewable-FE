@@ -65,8 +65,9 @@ export const STAGES = [
 export const FIRST_STAGE = 1;
 export const LAST_STAGE = 9;
 
-// The Lead Board holds Leads to Approvals; a job moves to the Jobs Board when it reaches Procurement.
-export const LEAD_BOARD_LAST_STAGE = 5;
+// The Lead Board holds the sales stages, Leads to Proposal. The moment the customer accepts the
+// proposal the record is a job (it gets a job number) and sits on the Jobs Board, from Approvals on.
+export const LEAD_BOARD_LAST_STAGE = 3;
 
 /** The board a record at `stage` sits on: "/leads" (the Lead Board) or "/pipeline" (the Jobs Board). */
 export const boardPathFor = (stage) => (Number(stage) <= LEAD_BOARD_LAST_STAGE ? "/leads" : "/pipeline");

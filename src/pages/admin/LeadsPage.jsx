@@ -1,6 +1,6 @@
-// Lead Board: every record from Leads to Approvals, laid out as the Jobs
-// Board is (the same StageBoard: list or board, the same filters). A job
-// leaves it for the Jobs Board when it reaches Procurement.
+// Lead Board: every record from Leads to Proposal, laid out as the Jobs
+// Board is (the same StageBoard: list or board, the same filters). A record
+// leaves it for the Jobs Board when the customer accepts the proposal.
 
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";

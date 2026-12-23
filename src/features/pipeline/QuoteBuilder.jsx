@@ -33,6 +33,7 @@ import SearchSelect from "@/components/SearchSelect";
 import NewProductDialog from "@/features/inventory/NewProductDialog";
 import { PERMISSIONS } from "@/constants/permissions";
 import { useAuth } from "@/hooks/useAuth";
+import { Link } from "react-router-dom";
 import SectionHead from "@/components/SectionHead";
 import { COST_KINDS, PROJECT_TYPES, TAX_TREATMENTS, costKind } from "@/constants/quote";
 import {
@@ -48,6 +49,7 @@ import { formatDate, timeAgo } from "@/helpers/dateTimeHelpers";
 import { formatCurrency } from "@/utils/formatCurrency";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchPriceList } from "@/slices/priceListSlice";
+import usePriceList from "@/hooks/usePriceList";
 import {
   addQuoteCost,
   addQuoteItem,
@@ -96,11 +98,26 @@ function itemLabel(item) {
   return `${item.category?.name ? `${item.category.name}: ` : ""}${item.name}${brand}${stock}`;
 }
 
+// What the item picker can be narrowed to: equipment, or labour and services (the Labour & Service page's list).
+const TYPE_FILTERS = [
+  ["", "All items"],
+  ["equipment", "Equipment"],
+  ["service", "Labour & services"],
+];
+const kindOfItem = (item) => item.category?.kind || "equipment";
+
 function ItemModal({ initial, unitId, catalogItems: catalog, catalogLoading, onSave, onClose }) {
   const dispatch = useAppDispatch();
-  const canCreateProduct = useAuth().hasPermission(PERMISSIONS.INVENTORY_CREATE) && Boolean(unitId);
+  const { hasPermission } = useAuth();
+  const canCreateProduct = hasPermission(PERMISSIONS.INVENTORY_CREATE) && Boolean(unitId);
+  const canSeeLabourPage = hasPermission(PERMISSIONS.LABOUR_READ);
+  const [typeFilter, setTypeFilter] = useState("");
   const [creating, setCreating] = useState(false);
   const [justMade, setJustMade] = useState(null); // the key of a product created here, picked once the price list has it
+  // Stock may have arrived while the quote sat open: look again as the picker opens.
+  useEffect(() => {
+    dispatch(fetchPriceList(unitId));
+  }, [unitId, dispatch]);
   const catalogItems = useMemo(() => catalogForLine(catalog, initial), [catalog, initial]);
   const [form, setForm] = useState(() =>
     initial
@@ -206,19 +223,33 @@ function ItemModal({ initial, unitId, catalogItems: catalog, catalogLoading, onS
       }
     >
       <div className="form-grid">
+        <Field label="Show" className="span-2">
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Show">
+            {TYPE_FILTERS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </Field>
         <Field label="Item" className="span-2" hint={catalogLoading ? "loading products…" : "type to search · out-of-stock products can still be quoted"}>
           <SearchSelect
             value={form.itemKey}
             disabled={catalogLoading}
             placeholder="Type an item name…"
             emptyText="No items match"
-            options={catalogItems.map((i) => ({ value: i.key, label: itemLabel(i) }))}
+            options={catalogItems.filter((i) => !typeFilter || kindOfItem(i) === typeFilter || i.key === form.itemKey).map((i) => ({ value: i.key, label: itemLabel(i) }))}
             onChange={selectItem}
           />
           {canCreateProduct ? (
             <button type="button" className="btn btn-sm btn-ghost" style={{ marginTop: 6 }} onClick={() => setCreating(true)}>
-              <Plus size={12} /> Not listed? New product
+              <Plus size={12} /> Not listed? New equipment product
             </button>
+          ) : null}
+          {canSeeLabourPage ? (
+            <span className="row-meta" style={{ display: "block", marginTop: 4 }}>
+              Labour and services are kept on the <Link to="/labour">Labour &amp; Service</Link> page.
+            </span>
           ) : null}
         </Field>
         <Field label="Brand">
@@ -307,9 +338,6 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
   // Generated = locked: the builder is read-only until a new quote is started.
   const locked = quote?.status === "generated";
   const editable = canEdit && !locked;
-  const catalogItems = useAppSelector((s) => s.priceList.items);
-  const catalogStatus = useAppSelector((s) => s.priceList.status);
-  const priceListUnit = useAppSelector((s) => s.priceList.unitId);
   const [modal, setModal] = useState(null); // null closed, { item } open (item null = add, set = edit)
   const [deleteId, setDeleteId] = useState(null);
   const [deletingItemBusy, setDeletingItemBusy] = useState(false);
@@ -349,12 +377,9 @@ export default function QuoteBuilder({ opp, unit, canEdit }) {
     return promise;
   };
 
-  // The price list carries the unit's free stock, so it is read per unit.
+  // The price list carries the unit's free stock, so it is read per unit — and again each time this opens.
   const unitId = opp?.businessUnitId ?? unit?.id ?? null;
-  useEffect(() => {
-    if (catalogStatus === "loading") return;
-    if (catalogStatus === "idle" || (unitId && priceListUnit !== unitId)) dispatch(fetchPriceList(unitId));
-  }, [catalogStatus, priceListUnit, unitId, dispatch]);
+  const { items: catalogItems, status: catalogStatus } = usePriceList(unitId);
 
   const hasQuote = Boolean(quote);
   useEffect(() => {

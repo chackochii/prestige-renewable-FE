@@ -52,8 +52,15 @@ export function useApprovalJob(opportunityId) {
   const error = useAppSelector((state) => (id ? state.approvals.jobError[id] : null) ?? null);
   const saveError = useAppSelector((state) => (id ? state.approvals.saveError[id] : null) ?? null);
 
+  // The job page uses this hook in two places (the page and the approvals panel),
+  // and both effects run in the same commit while the status still reads "idle" —
+  // so the status is checked again here, at dispatch time: the first request marks
+  // the job "loading" at once and the second finds it already on its way.
   useEffect(() => {
-    if (id && status === "idle") dispatch(fetchJobApprovals(id));
+    if (!id || status !== "idle") return;
+    dispatch((send, getState) => {
+      if (getState().approvals.jobStatus[id] === "idle" || getState().approvals.jobStatus[id] === undefined) send(fetchJobApprovals(id));
+    });
   }, [id, status, dispatch]);
 
   const reload = useCallback(() => (id ? dispatch(fetchJobApprovals(id)) : null), [id, dispatch]);

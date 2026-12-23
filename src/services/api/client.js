@@ -108,6 +108,7 @@ export function toApiError(error) {
   let message = body?.message;
   if (!message) {
     if (error?.code === "ECONNABORTED") message = "The request timed out. Please try again.";
+    else if (status === 413) message = "That file is too big for the server. Files must be 10 MB or smaller.";
     else if (!error?.response) message = "Cannot reach the server. Check your connection and try again.";
     else message = error.message || "Something went wrong.";
   }

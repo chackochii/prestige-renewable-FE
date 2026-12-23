@@ -13,6 +13,7 @@ import { PERMISSIONS } from "@/constants/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/services/api/client";
 import { createProduct, setSupplierPrice, updateProduct } from "@/services/api/inventoryApi";
+import { isUnstockedKind } from "@/features/labour/kinds";
 import { parseSerials } from "./inventoryOptions";
 
 const str = (v) => (v === null || v === undefined ? "" : String(v));
@@ -50,7 +51,7 @@ export default function ProductFormModal({ product = null, unitId, warehouses = 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   const setStock = (id, key, value) => setForm((f) => ({ ...f, stock: { ...f.stock, [id]: { ...f.stock[id], [key]: value } } }));
   const category = categories.find((c) => String(c.id) === form.categoryId);
-  const isService = category?.kind === "service";
+  const isService = isUnstockedKind(category?.kind);
 
   const save = async () => {
     const found = {};

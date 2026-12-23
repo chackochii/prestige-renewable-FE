@@ -21,6 +21,7 @@ import Badge from "@/components/Badge";
 import { unitLogo } from "@/helpers/brand";
 import Field from "@/components/Field";
 import FileDropzone from "@/components/FileDropzone";
+import FileLink from "@/components/FileLink";
 import LoadingState from "@/components/LoadingState";
 import NumberInput from "@/components/NumberInput";
 import SignaturePad from "@/components/SignaturePad";
@@ -121,9 +122,9 @@ function PhotoCapture({ photos, onSelect, uploading, disabled }) {
       {photos.length ? (
         <div className="site-form-photos">
           {photos.map((photo) => (
-            <a key={photo.id} href={photo.url} target="_blank" rel="noreferrer" title={photo.filename}>
+            <FileLink key={photo.id} file={photo} files={photos} title={photo.filename}>
               <img src={photo.url} alt={photo.filename} loading="lazy" />
-            </a>
+            </FileLink>
           ))}
         </div>
       ) : (

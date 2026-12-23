@@ -5,17 +5,21 @@
 //
 // Each file opens from its address in the DigitalOcean Space — the `url`
 // prestige-be keeps on the document row (storage_url) — so links work from
-// anywhere and do not expire. Photos show as thumbnails, everything else as a
-// row.
+// anywhere and do not expire. Photos show as thumbnails and open in the page's
+// own image viewer (Previous / Next through the job's photos); everything else
+// is a row that opens in a new tab.
 
 import { useEffect } from "react";
 import { ExternalLink, FolderOpen, Paperclip } from "lucide-react";
 import Alert from "@/components/Alert";
 import EmptyState from "@/components/EmptyState";
+import { useImageViewer } from "@/hooks/useImageViewer";
 import LoadingState from "@/components/LoadingState";
 import SectionHead from "@/components/SectionHead";
+import { PhotoThumb } from "@/features/construction/TaskPhotos";
 import { stageById } from "@/constants/stages";
 import { formatDate } from "@/helpers/dateTimeHelpers";
+import { viewerImageOf } from "@/helpers/viewerImages";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchOpportunityAttachments } from "@/slices/leadsSlice";
 
@@ -43,6 +47,7 @@ const metaOf = (file, timeZone) =>
 
 export default function JobDocuments({ opp, timeZone }) {
   const dispatch = useAppDispatch();
+  const { show, viewer } = useImageViewer();
   const { attachments, attachmentsStatus, attachmentsError } = useAppSelector((s) => s.leads);
 
   // Asked again whenever the tab opens, so files added on another screen show.
@@ -56,6 +61,10 @@ export default function JobDocuments({ opp, timeZone }) {
     ...category,
     files: files.filter((file) => (known.has(file.category) ? file.category : "other") === category.key),
   })).filter((group) => group.files.length);
+
+  // Every photo on the job, in the order the groups list them, for Previous / Next.
+  const photos = groups.flatMap((group) => group.files.filter(isImage));
+  const openPhoto = (file) => show(photos.map((p) => viewerImageOf(p, opp.id)), photos.indexOf(file));
 
   if (attachmentsStatus === "failed" && !files.length)
     return (
@@ -92,9 +101,9 @@ export default function JobDocuments({ opp, timeZone }) {
             <div className="site-photo-grid">
               {group.files.filter(isImage).map((file) => (
                 <figure key={file.id} className="site-photo">
-                  <a href={file.url} target="_blank" rel="noreferrer" title={`Open ${file.filename}`}>
-                    <img src={file.url} alt={file.filename} loading="lazy" />
-                  </a>
+                  <button type="button" className="site-photo-open" onClick={() => openPhoto(file)} title={`View ${file.filename}`} aria-label={`View ${file.filename}`}>
+                    {file.url ? <img src={file.url} alt={file.filename} loading="lazy" /> : <PhotoThumb oppId={opp.id} photo={{ id: file.id, name: file.filename }} size="100%" open={false} />}
+                  </button>
                   <figcaption>
                     <span className="row-title" title={file.filename}>
                       {file.filename}
@@ -126,6 +135,7 @@ export default function JobDocuments({ opp, timeZone }) {
           ) : null}
         </div>
       ))}
+      {viewer}
     </div>
   );
 }

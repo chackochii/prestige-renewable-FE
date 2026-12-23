@@ -218,13 +218,14 @@ export function GreenDealPhotosTask({ opp, t, setT, canEdit, record, update }) {
           {g.photos.length < PHOTOS_PER_TASK ? <Alert tone="warning">Add {PHOTOS_PER_TASK - g.photos.length} more photo(s) in {g.label}.</Alert> : null}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 10, marginTop: 8 }}>
             {g.photos.map((p) => (
-              <label key={p.id} style={{ display: "grid", gap: 4, cursor: canEdit ? "pointer" : "default" }}>
-                <PhotoThumb oppId={opp.id} photo={p} size={110} />
-                <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <div key={p.id} style={{ display: "grid", gap: 4 }}>
+                {/* The photo opens in the image viewer, so it sits outside the approve label. */}
+                <PhotoThumb oppId={opp.id} photo={p} size={110} gallery={g.photos} />
+                <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: canEdit ? "pointer" : "default" }}>
                   <input type="checkbox" checked={Boolean(p.valid)} disabled={!canEdit} onChange={(e) => setValid(g.key, p.id, e.target.checked)} />
                   <span className="row-meta">{p.valid ? "Approved" : "Approve"}</span>
-                </span>
-              </label>
+                </label>
+              </div>
             ))}
           </div>
         </div>

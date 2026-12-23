@@ -1,8 +1,9 @@
 // Task 2: the days the customer can do. Ticked here while they are on the
 // phone, or picked by the customer from a link; a day can be the morning, the
-// afternoon or both. Only days a crew has marked itself free can be ticked (from
-// the crew calendar); each day shows how many crews are free on it. The crew is
-// booked on these days in the next step.
+// afternoon or both. Only halves the crew picked for the job (step 1) has marked
+// itself free for can be ticked (from the crew calendar; any crew until one is
+// picked); each day shows how many crews are free on it. The crew is booked on
+// these days in the next step.
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw, Trash2 } from "lucide-react";
@@ -12,6 +13,7 @@ import SendToClient from "@/components/SendToClient";
 import { COMPANY } from "@/constants/proposalTerms";
 import CalendarStatus from "@/features/construction/tasks/CalendarStatus";
 import { dayLabel, isoDay } from "@/features/construction/tasks/dates";
+import { crewIdsOf } from "@/helpers/crewTeam";
 import { availabilityOf, daysOfSlots, timeLabel, TIMES } from "@/helpers/customerDates";
 import { formatDate, todayIso } from "@/helpers/dateTimeHelpers";
 import { useCrewCalendar } from "@/hooks/useCrewCalendar";
@@ -36,8 +38,15 @@ const weeksOf = (today, page) => {
 
 export default function CustomerSlotsTask({ opp, unit, t, record, canEdit, job }) {
   const calendar = useCrewCalendar();
-  const { activeCrews, openParts, crewsStatus, calendarStatus } = calendar;
+  const { activeCrews: unitCrews, openParts, crewsStatus, calendarStatus } = calendar;
   const ready = crewsStatus === "ready" && calendarStatus === "ready";
+  // The crews that have to be free: the ones picked in step 1 (every active crew until one is picked), as the server counts them.
+  const pickedKey = crewIdsOf(record.tasks.crew_availability).join(",");
+  const hasPicked = pickedKey !== "";
+  const activeCrews = useMemo(() => {
+    const ids = pickedKey ? pickedKey.split(",").map(Number) : [];
+    return ids.length ? unitCrews.filter((c) => ids.includes(c.id)) : unitCrews;
+  }, [unitCrews, pickedKey]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -100,9 +109,17 @@ export default function CustomerSlotsTask({ opp, unit, t, record, canEdit, job }
 
       {canEdit && ready ? (
         <>
-          {activeCrews.length === 0 ? <Alert tone="warning">No active crews yet. Add them in the Control Centre (Crews) to see who is free.</Alert> : null}
+          {activeCrews.length === 0 ? (
+            <Alert tone="warning">
+              {hasPicked
+                ? "The crew picked for this job is not active any more. Pick another crew in step 1 (Crew availability) to see who is free."
+                : "No active crews yet. Add them in the Control Centre (Crews) to see who is free."}
+            </Alert>
+          ) : null}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-            <span className="row-meta">On the phone? Tick every day the customer can do. Only days a crew marked free can be ticked.</span>
+            <span className="row-meta">
+              On the phone? Tick every day the customer can do. Only times when {hasPicked ? "the crew picked for this job" : "a crew"} is free can be ticked.
+            </span>
             <span style={{ display: "flex", gap: 6 }}>
               <button type="button" className="btn btn-sm btn-ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>
                 <ChevronLeft size={14} /> Earlier

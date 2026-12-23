@@ -42,6 +42,10 @@ export const PERMISSIONS = {
   INVENTORY_UPDATE: "inventory.update",
   INVENTORY_DELETE: "inventory.delete",
   INVENTORY_APPROVE: "inventory.approve",
+  LABOUR_CREATE: "labour.create",
+  LABOUR_READ: "labour.read",
+  LABOUR_UPDATE: "labour.update",
+  LABOUR_DELETE: "labour.delete",
   // Prices, suppliers and categories (shared with the equipment price list).
   EQUIPMENT_UPDATE: "equipment.update",
   PRICING_COST_READ: "pricing.cost.read",
@@ -66,6 +70,7 @@ export const PAGE_CODES = {
   PROPOSALS: "proposals",
   MARKETING: "marketing",
   INVENTORY: "inventory",
+  LABOUR: "labour", // Labour & Service: the priced list of labour and other services the quote offers
   PURCHASING: "purchasing", // the Procurement page: purchase orders (code differs: "procurement" is Product Allocation)
   APPROVALS: "approvals",
   PROCUREMENT: "procurement",

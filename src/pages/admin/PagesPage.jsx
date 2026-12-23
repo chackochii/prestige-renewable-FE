@@ -231,7 +231,7 @@ export default function PagesPage() {
           <LoadingState label="Loading pages…" />
         ) : (
           <div className="table-wrap">
-            <table className="table matrix">
+            <table className="table matrix stack">
               <thead>
                 <tr>
                   <th>Page</th>
@@ -257,11 +257,11 @@ export default function PagesPage() {
                           {p.code} · {p.path} · order {p.sortOrder}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Visible to">
                         <span className="row-meta">{p.viewPermissionCode || "Everyone"}</span>
                       </td>
                       {units.map((u) => (
-                        <td key={u.id} className="center">
+                        <td key={u.id} className="center" data-label={u.name}>
                           <input
                             type="checkbox"
                             aria-label={`${p.label} in ${u.name}`}

@@ -2,7 +2,7 @@
 // needs, then one card per approval), the Operations Coordinator's checklists
 // for the ones that have one — network connection (DNSP), council (DA) and
 // finance — and the history. When every approval is in, the job is ready to
-// send to procurement.
+// send to Product Allocation.
 //
 // `job` comes from useApprovalJob (its checklist-driven approvals already read
 // from their answers); `onChecklistChange(sectionKey, patch)`,
@@ -19,7 +19,7 @@
 // `embedded` drops the card chrome for use inside another card — the
 // opportunity page's stage-5 panel already has a heading of its own.
 //
-// Once the job is sent to procurement the approvals are read-only (UAT exit
+// Once the job is sent to Product Allocation the approvals are read-only (UAT exit
 // logic, Oct 2026): documents and notes can still be added
 // (`onAddAddendum(type, { note, files })`, `canAddNotes`), restricted roles
 // can reopen them (`onReopen(reason)`, `canReopen`), and an Approval Review
@@ -49,7 +49,7 @@ import { HANDOVER_ONLY_TYPES, approvalLabel, catalogueOf } from "@/helpers/requi
 
 // The "+ Add approval" choice that types a name instead of picking from the unit's list.
 const CUSTOM_APPROVAL = "__custom";
-import { checklistSummary, statusBlockers } from "@/helpers/checklist";
+import { blank, checklistSummary, statusBlockers } from "@/helpers/checklist";
 import { formatDate, slaStatus, timeAgo } from "@/helpers/dateTimeHelpers";
 import { useNotifications } from "@/hooks/useNotifications";
 
@@ -149,7 +149,7 @@ export default function ApprovalWorkflow({
     }
   };
 
-  // The way out: Send to Procurement, on every approvals screen (in the header) - and once sent, the way back in.
+  // The way out: Send to Product Allocation, on every approvals screen (in the header) - and once sent, the way back in.
   const sendButton = (
     <>
       <SendToProcurement job={job} onSend={onProceed} canSend={canProceed} />
@@ -182,16 +182,38 @@ export default function ApprovalWorkflow({
    * Approvals the answers call for are added by themselves (UAT, Oct 2026):
    * Strata Approval when the property is in a strata scheme, Landlord Consent
    * when the occupant is a tenant. Only when the answer is given - one
-   * removed by hand afterwards stays removed.
+   * removed by hand afterwards stays removed - and when the answer is changed
+   * back (No to the strata scheme, an occupant who is not a tenant) the approval
+   * the old answer added comes off the overview again. One with work already
+   * recorded on it stays, with a note, so nothing entered is hidden from the job.
    */
   const autoAdd = async (patch) => {
+    if (!editable) return;
+    const answers = { ...checklist, ...(section ? { [section.key]: { ...(checklist[section.key] ?? {}), ...patch } } : {}) };
+    // The strata question is on the council and the finance checklists: it still applies while either says Yes.
+    const strataYes = Object.values(answers).some((entry) => entry?.strataScheme === "yes");
+    const tenant = ["tenant", "business_tenant"].includes(answers.finance?.occupancy ?? "");
     const wanted = [
       ...(patch.strataScheme === "yes" ? [{ key: "strata", why: "the property is in a strata scheme" }] : []),
       ...(["tenant", "business_tenant"].includes(patch.occupancy) ? [{ key: "landlord", why: "the occupant is a tenant" }] : []),
     ].filter(({ key }) => !requiredKeys.includes(key) && catalogue.some((type) => type.key === key));
-    if (!wanted.length || !editable) return;
-    if (await saveRequired([...requiredKeys, ...wanted.map(({ key }) => key)]))
+    const unwanted = [
+      ...("strataScheme" in patch && !strataYes ? [{ key: "strata", why: "the property is not in a strata scheme" }] : []),
+      ...(("occupancy" in patch || "propertyType" in patch) && !tenant ? [{ key: "landlord", why: "the occupant is not a tenant" }] : []),
+    ].filter(({ key }) => requiredKeys.includes(key));
+    const worked = (key) => {
+      const item = (job.items ?? []).find((candidate) => candidate.key === key);
+      return Boolean(item) && (item.status !== "not_started" || Object.values(item.checklist ?? {}).some((value) => !blank(value)));
+    };
+    const removable = unwanted.filter(({ key }) => !worked(key));
+    unwanted.filter(({ key }) => worked(key)).forEach(({ key, why }) => notify(`${approvalLabel(key)} stays - ${why}, but it already has work recorded on it. Remove it from the overview if it is no longer needed.`));
+    if (!wanted.length && !removable.length) return;
+    const dropped = removable.map(({ key }) => key);
+    const keys = [...requiredKeys.filter((key) => !dropped.includes(key)), ...wanted.map(({ key }) => key)];
+    if (await saveRequired(keys)) {
       wanted.forEach(({ key, why }) => notify(`${approvalLabel(key)} added - ${why}`));
+      removable.forEach(({ key, why }) => notify(`${approvalLabel(key)} removed - ${why}`));
+    }
   };
 
   /** Open another approval from a checklist's flag - adding it to the job first when it is not on it. */
@@ -307,13 +329,13 @@ export default function ApprovalWorkflow({
         <Alert tone="neutral" style={{ marginBottom: 14 }}>
           <strong>On Hold:</strong> {job.onHold.reason}
           {job.onHold.by ? ` - ${job.onHold.by}` : ""}
-          {job.onHold.at ? `, ${formatDate(job.onHold.at)}` : ""}. Resume it to send the job to Procurement.
+          {job.onHold.at ? `, ${formatDate(job.onHold.at)}` : ""}. Resume it to send the job to Product Allocation.
         </Alert>
       ) : null}
       {!movedOn && job.approvalsReopened?.at ? (
         <Alert tone="warning" style={{ marginBottom: 14 }}>
           Approvals reopened{job.approvalsReopened.by ? ` by ${job.approvalsReopened.by}` : ""} on {formatDate(job.approvalsReopened.at, { withTime: true })}
-          {job.approvalsReopened.reason ? `: ${job.approvalsReopened.reason}` : ""}. Send the job to Procurement again once the changes are made.
+          {job.approvalsReopened.reason ? `: ${job.approvalsReopened.reason}` : ""}. Send the job to Product Allocation again once the changes are made.
         </Alert>
       ) : null}
       {idleFor(job, approvalTimers(unit)) ? (

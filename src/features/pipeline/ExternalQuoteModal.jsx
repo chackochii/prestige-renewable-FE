@@ -220,8 +220,8 @@ export default function ExternalQuoteModal({
   return (
     <Modal
       title={
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <FileUp size={18} /> Upload an external quote
+        <span className="modal-title-row">
+          <FileUp size={18} /> <span>Upload an external quote</span>
         </span>
       }
       className="document"

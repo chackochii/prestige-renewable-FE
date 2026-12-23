@@ -32,7 +32,7 @@ export default function ShareDocsTask({ opp, unit, t, setT, canEdit, job }) {
     if (!picked) return;
     setError("");
     if (picked.size > MAX_BYTES) {
-      setError(`${picked.name} is over 10 MB.`);
+      setError(`${picked.name} is over 10 MB. Compress the PDF, or share a photo of it instead.`);
       return;
     }
     setBusy(true);
@@ -68,7 +68,7 @@ export default function ShareDocsTask({ opp, unit, t, setT, canEdit, job }) {
       </div>
       {error ? <Alert tone="danger">{error}</Alert> : null}
       <div style={{ marginTop: 10 }}>
-        <div className="row-meta" style={{ marginBottom: 6 }}>CCEW (PDF or photo)</div>
+        <div className="row-meta" style={{ marginBottom: 6 }}>CCEW (PDF or photo, up to 10 MB)</div>
         {file ? (
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <FileCheck2 size={16} /> <span className="row-title">{file.name}</span>
@@ -86,7 +86,7 @@ export default function ShareDocsTask({ opp, unit, t, setT, canEdit, job }) {
         ) : (
           <p className="row-meta">No CCEW uploaded.</p>
         )}
-        <input ref={inputRef} type="file" accept="application/pdf,image/*" hidden onChange={(e) => upload(e.target.files?.[0])} />
+        <input ref={inputRef} type="file" accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png,.heic,.heif,.tif,.tiff,.doc,.docx" hidden onChange={(e) => upload(e.target.files?.[0])} />
       </div>
 
       <SendToClient
