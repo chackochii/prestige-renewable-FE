@@ -1,7 +1,7 @@
-// Shows an uploaded image on the page itself instead of sending the person to a
-// new browser tab: a dark overlay, the picture at full size, the file name, and
-// Previous / Next (or the arrow keys) through the other images beside it. Escape,
-// the close button or a click on the dark area closes it.
+// Shows an uploaded picture or PDF on the page itself instead of sending the person
+// to a new browser tab: a dark overlay, the file at full size (a PDF in a frame you
+// can scroll), the file name, and Previous / Next (or the arrow keys) through the
+// other files beside it. Escape, the close button or a click on the dark area closes it.
 //
 // Use it through the hook in hooks/useImageViewer.jsx, so a screen only says which
 // images it has:
@@ -10,14 +10,19 @@
 //   <button onClick={() => show(images, index)}>…</button>
 //   {viewer}
 //
-// An image is { name, src } for a picture the browser can load by address (the
-// stored file's public URL), or { name, load } for one that needs the person's
-// sign-in: `load` returns the file as a Blob, and the viewer makes (and later
-// frees) the address itself. `href` (optional) adds an "Open in a new tab" link.
+// A file is { name, src } for one the browser can load by address (the stored
+// file's public URL), or { name, load } for one that needs the person's sign-in:
+// `load` returns the file as a Blob, and the viewer makes (and later frees) the
+// address itself. `kind` is "image" (the default) or "pdf" (see helpers/imageFile
+// viewKind). `href` (optional) adds an "Open in a new tab" link.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from "lucide-react";
+import { viewKind } from "@/helpers/imageFile";
+
+/** "pdf" or "image": what this file is drawn as. */
+const kindOf = (image) => image?.kind ?? viewKind({ name: image?.name, type: image?.type }) ?? "image";
 
 function useImageSource(image) {
   const [state, setState] = useState({ src: "", failed: false });
@@ -34,7 +39,9 @@ function useImageSource(image) {
       .then((blob) => {
         if (!live) return;
         if (!blob) throw new Error("no file");
-        made = URL.createObjectURL(blob);
+        // A PDF that came back without its type would be downloaded by the frame instead of shown.
+        const typed = kindOf(image) === "pdf" && blob.type !== "application/pdf" ? new Blob([blob], { type: "application/pdf" }) : blob;
+        made = URL.createObjectURL(typed);
         setState({ src: made, failed: false });
       })
       .catch(() => live && setState({ src: "", failed: true }));
@@ -69,15 +76,17 @@ export default function ImageViewer({ images, index = 0, onClose }) {
 
   if (!image) return null;
   const failedToShow = failed || broken;
+  const isPdf = kindOf(image) === "pdf";
+  const noun = isPdf ? "PDF" : "image";
   const link = image.href || image.src || "";
 
   return createPortal(
     // "modal-back" keeps any dialog underneath from treating Escape as its own.
-    <div className="modal-back image-viewer" role="dialog" aria-modal="true" aria-label={image.name || "Image"} onClick={(e) => (e.stopPropagation(), onClose())}>
+    <div className="modal-back image-viewer" role="dialog" aria-modal="true" aria-label={image.name || (isPdf ? "PDF" : "Image")} onClick={(e) => (e.stopPropagation(), onClose())}>
       <div className="image-viewer-bar" onClick={(e) => e.stopPropagation()}>
         <div className="image-viewer-title">
           <span className="image-viewer-name" title={image.name}>
-            {image.name || "Image"}
+            {image.name || (isPdf ? "PDF" : "Image")}
           </span>
           {many ? (
             <span className="image-viewer-count">
@@ -96,9 +105,16 @@ export default function ImageViewer({ images, index = 0, onClose }) {
               </a>
             </>
           ) : src ? (
-            <a className="image-viewer-btn" href={src} download={image.name || "image"} title="Download" aria-label="Download">
-              <Download size={16} />
-            </a>
+            <>
+              {isPdf ? (
+                <a className="image-viewer-btn" href={src} target="_blank" rel="noreferrer" title="Open in a new tab" aria-label="Open in a new tab">
+                  <ExternalLink size={16} />
+                </a>
+              ) : null}
+              <a className="image-viewer-btn" href={src} download={image.name || (isPdf ? "document.pdf" : "image")} title="Download" aria-label="Download">
+                <Download size={16} />
+              </a>
+            </>
           ) : null}
           <button type="button" ref={closeRef} className="image-viewer-btn" onClick={onClose} title="Close" aria-label="Close">
             <X size={18} />
@@ -106,21 +122,30 @@ export default function ImageViewer({ images, index = 0, onClose }) {
         </div>
       </div>
       {many ? (
-        <button type="button" className="image-viewer-nav prev" onClick={(e) => (e.stopPropagation(), step(-1))} aria-label="Previous image">
+        <button type="button" className="image-viewer-nav prev" onClick={(e) => (e.stopPropagation(), step(-1))} aria-label={`Previous ${isPdf ? "file" : "image"}`}>
           <ChevronLeft size={26} />
         </button>
       ) : null}
-      <div className="image-viewer-stage">
+      <div className={`image-viewer-stage${isPdf ? " pdf" : ""}`}>
         {failedToShow ? (
-          <p className="image-viewer-msg" onClick={(e) => e.stopPropagation()}>This image could not be shown{link ? " here. Use Open in a new tab above." : "."}</p>
+          <p className="image-viewer-msg" onClick={(e) => e.stopPropagation()}>This {noun} could not be shown{link || src ? " here. Use Open in a new tab above." : "."}</p>
         ) : src ? (
-          <img src={src} alt={image.name || "Uploaded image"} onClick={(e) => e.stopPropagation()} onError={() => setBroken(true)} />
+          isPdf ? (
+            <>
+              <iframe className="image-viewer-pdf" title={image.name || "PDF"} src={src} onClick={(e) => e.stopPropagation()} />
+              <p className="image-viewer-hint" onClick={(e) => e.stopPropagation()}>
+                On some phones only the first page shows here. Use Open in a new tab (top right) to read the whole PDF.
+              </p>
+            </>
+          ) : (
+            <img src={src} alt={image.name || "Uploaded image"} onClick={(e) => e.stopPropagation()} onError={() => setBroken(true)} />
+          )
         ) : (
-          <p className="image-viewer-msg">Loading the image…</p>
+          <p className="image-viewer-msg">Loading the {noun}…</p>
         )}
       </div>
       {many ? (
-        <button type="button" className="image-viewer-nav next" onClick={(e) => (e.stopPropagation(), step(1))} aria-label="Next image">
+        <button type="button" className="image-viewer-nav next" onClick={(e) => (e.stopPropagation(), step(1))} aria-label="Next file">
           <ChevronRight size={26} />
         </button>
       ) : null}

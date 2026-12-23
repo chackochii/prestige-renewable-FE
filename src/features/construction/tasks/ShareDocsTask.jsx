@@ -7,6 +7,7 @@
 import { useRef, useState } from "react";
 import { FileCheck2, Upload } from "lucide-react";
 import Alert from "@/components/Alert";
+import StoredFileLink from "@/components/StoredFileLink";
 import Badge from "@/components/Badge";
 import SendToClient from "@/components/SendToClient";
 import { COMPANY } from "@/constants/proposalTerms";
@@ -71,7 +72,7 @@ export default function ShareDocsTask({ opp, unit, t, setT, canEdit, job }) {
         <div className="row-meta" style={{ marginBottom: 6 }}>CCEW (PDF or photo, up to 10 MB)</div>
         {file ? (
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <FileCheck2 size={16} /> <span className="row-title">{file.name}</span>
+            <FileCheck2 size={16} /> <StoredFileLink oppId={opp.id} file={file} className="row-title" />
             {canEdit ? (
               <>
                 <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => inputRef.current?.click()}>Replace</button>

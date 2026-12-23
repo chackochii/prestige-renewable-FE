@@ -4,6 +4,7 @@
 import { useRef, useState } from "react";
 import { FileText, Trash2, Upload } from "lucide-react";
 import Alert from "@/components/Alert";
+import StoredFileLink from "@/components/StoredFileLink";
 import { uploadOpportunityAttachment } from "@/slices/leadsSlice";
 import { useAppDispatch } from "@/store";
 
@@ -66,7 +67,7 @@ export default function TaskBills({ opp, t, setT, canEdit }) {
           {bills.map((b) => (
             <div key={b.id} className="list-row">
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <FileText size={16} /> <span className="row-title">{b.name}</span> <span className="row-meta">{size(b.size)}</span>
+                <FileText size={16} /> <StoredFileLink oppId={opp.id} file={b} files={bills} className="row-title" /> <span className="row-meta">{size(b.size)}</span>
                 {b.source === "crew" ? <span className="row-meta" title={`Uploaded by the crew${b.by ? ` (${b.by})` : ""}`}>· from the crew</span> : null}
               </span>
               {canEdit ? (

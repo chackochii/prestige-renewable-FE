@@ -14,6 +14,7 @@ import { uploadOpportunityAttachment } from "@/slices/leadsSlice";
 import { useAppDispatch } from "@/store";
 import { PHOTOS_PER_TASK } from "@/constants/constructionTasks";
 import { PhotoThumb } from "@/features/construction/TaskPhotos";
+import StoredFileLink from "@/components/StoredFileLink";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -129,7 +130,7 @@ export function SwmsTask({ opp, t, setT, canEdit }) {
         <div className="row-meta" style={{ marginBottom: 6 }}>Signed SWMS (PDF or photo)</div>
         {t.file ? (
           <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <FileCheck2 size={16} /> <span className="row-title">{t.file.name}</span>
+            <FileCheck2 size={16} /> <StoredFileLink oppId={opp.id} file={t.file} className="row-title" />
             {canEdit ? (
               <>
                 <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => inputRef.current?.click()}>Replace</button>

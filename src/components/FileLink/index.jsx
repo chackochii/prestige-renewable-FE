@@ -1,17 +1,18 @@
-// A link to an uploaded file. A picture opens in the page's image viewer (with
-// Previous / Next through the pictures in `files`, the list it sits in); any other
-// file opens in a new tab as before. The link keeps its address, so opening it in
+// A link to an uploaded file. A picture or a PDF opens in the page's file viewer
+// (with Previous / Next through the viewable files in `files`, the list it sits in);
+// any other file opens in a new tab as before. The link keeps its address, so opening it in
 // a new tab from the right-click menu still works.
 //
 //   <FileLink file={file} files={allFilesInThisList} className="row-title">{file.filename}</FileLink>
 //   <FileLink file={file} download>…</FileLink>   a save link: never opens the viewer
 
-import { isImageFile } from "@/helpers/imageFile";
+import { viewKind } from "@/helpers/imageFile";
 import { useImageViewer } from "@/hooks/useImageViewer";
 
 const nameOf = (f) => f.filename || f.name || "Image";
-const imageOf = (f) => ({ name: nameOf(f), src: f.url });
-const viewable = (f) => Boolean(f?.url) && isImageFile({ mime: f.mime || f.contentType, type: f.type, filename: f.filename, name: f.name });
+const kindOf = (f) => viewKind({ mime: f.mime || f.contentType, type: f.type, filename: f.filename, name: f.name });
+const imageOf = (f) => ({ name: nameOf(f), src: f.url, kind: kindOf(f) });
+const viewable = (f) => Boolean(f?.url) && kindOf(f) !== null;
 
 export default function FileLink({ file, files, children, onClick, download, ...rest }) {
   const { show, viewer } = useImageViewer();

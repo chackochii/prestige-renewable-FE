@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, Check, CircleAlert, FileUp, Send } from "lucide-react";
 import Alert from "@/components/Alert";
 import Field from "@/components/Field";
+import StoredFileLink from "@/components/StoredFileLink";
 import SectionHead from "@/components/SectionHead";
 import { nextStageFor, stageById } from "@/constants/stages";
 import { useAuth } from "@/hooks/useAuth";
@@ -178,6 +179,16 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
                   .filter(Boolean)
                   .join(" · ")}
               </span>
+              {isUploadedQuoteVersion(version) ? (
+                <StoredFileLink
+                  oppId={version.snapshot.uploadedQuote.opportunityId ?? opp.id}
+                  file={{ id: version.snapshot.uploadedQuote.documentId, name: version.snapshot.uploadedQuote.filename || "Uploaded quote.pdf", mime: "application/pdf" }}
+                  className="row-meta"
+                  style={{ textDecoration: "underline" }}
+                >
+                  View the PDF
+                </StoredFileLink>
+              ) : null}
             </span>
           </label>
         ))}

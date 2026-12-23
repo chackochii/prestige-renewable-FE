@@ -10,19 +10,20 @@
 // is a row that opens in a new tab.
 
 import { useEffect } from "react";
-import { ExternalLink, FolderOpen, Paperclip } from "lucide-react";
+import { ExternalLink, Eye, FolderOpen, Paperclip } from "lucide-react";
 import Alert from "@/components/Alert";
 import EmptyState from "@/components/EmptyState";
 import { useImageViewer } from "@/hooks/useImageViewer";
 import LoadingState from "@/components/LoadingState";
 import SectionHead from "@/components/SectionHead";
+import StoredFileLink from "@/components/StoredFileLink";
 import { PhotoThumb } from "@/features/construction/TaskPhotos";
 import { stageById } from "@/constants/stages";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { viewerImageOf } from "@/helpers/viewerImages";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchOpportunityAttachments } from "@/slices/leadsSlice";
-import { isImageFile } from "@/helpers/imageFile";
+import { isImageFile, viewKind } from "@/helpers/imageFile";
 
 /** The attachment categories prestige-be files documents under, in the order a job collects them. */
 const CATEGORIES = [
@@ -40,6 +41,8 @@ const CATEGORIES = [
 
 // The same test the viewer uses, so a thumbnail is only drawn for a picture it can open (HEIC is a plain link).
 const isImage = (file) => isImageFile({ mime: file.mime, filename: file.filename });
+// Pictures and PDFs open in the viewer; anything else (a Word file, a HEIC photo) is opened or saved as a file.
+const viewable = (file) => viewKind({ mime: file.mime, filename: file.filename }) !== null;
 
 /** "1.4 MB · Jane Smith · 12 Oct 2026 · Estimation" */
 const metaOf = (file, timeZone) =>
@@ -64,9 +67,9 @@ export default function JobDocuments({ opp, timeZone }) {
     files: files.filter((file) => (known.has(file.category) ? file.category : "other") === category.key),
   })).filter((group) => group.files.length);
 
-  // Every photo on the job, in the order the groups list them, for Previous / Next.
-  const photos = groups.flatMap((group) => group.files.filter(isImage));
-  const openPhoto = (file) => show(photos.map((p) => viewerImageOf(p, opp.id)), photos.indexOf(file));
+  // Every picture and PDF on the job, in the order the groups list them, for Previous / Next.
+  const viewables = groups.flatMap((group) => group.files.filter(viewable));
+  const openFile = (file) => show(viewables.map((p) => viewerImageOf(p, opp.id)), viewables.indexOf(file));
 
   if (attachmentsStatus === "failed" && !files.length)
     return (
@@ -103,10 +106,11 @@ export default function JobDocuments({ opp, timeZone }) {
             <div className="site-photo-grid">
               {group.files.filter(isImage).map((file) => (
                 <figure key={file.id} className="site-photo">
-                  <button type="button" className="site-photo-open" onClick={() => openPhoto(file)} title={`View ${file.filename}`} aria-label={`View ${file.filename}`}>
+                  <button type="button" className="site-photo-open" onClick={() => openFile(file)} title={`View ${file.filename}`} aria-label={`View ${file.filename}`}>
                     {file.url ? <img src={file.url} alt={file.filename} loading="lazy" /> : <PhotoThumb oppId={opp.id} photo={{ id: file.id, name: file.filename }} size="100%" open={false} />}
                   </button>
-                  <figcaption>
+                  {/* The name under the picture opens it too; the picture button above is the keyboard way in. */}
+                  <figcaption onClick={() => openFile(file)} style={{ cursor: "zoom-in" }}>
                     <span className="row-title" title={file.filename}>
                       {file.filename}
                     </span>
@@ -123,14 +127,28 @@ export default function JobDocuments({ opp, timeZone }) {
                 .map((file) => (
                   <div key={file.id} className="list-row">
                     <span className="row-lines">
-                      <a className="row-title" href={file.url} target="_blank" rel="noreferrer" title={`Open ${file.filename}`}>
-                        {file.filename}
-                      </a>
+                      {viewable(file) ? (
+                        <button type="button" className="link-btn row-title" style={{ textAlign: "left" }} onClick={() => openFile(file)} title={`View ${file.filename}`}>
+                          {file.filename}
+                        </button>
+                      ) : file.url ? (
+                        <a className="row-title" href={file.url} target="_blank" rel="noreferrer" title={`Open ${file.filename}`}>
+                          {file.filename}
+                        </a>
+                      ) : (
+                        <StoredFileLink oppId={opp.id} file={file} className="row-title" />
+                      )}
                       <span className="row-meta">{metaOf(file, timeZone)}</span>
                     </span>
-                    <a className="btn btn-ghost btn-sm" href={file.url} target="_blank" rel="noreferrer">
-                      <ExternalLink size={13} /> Open
-                    </a>
+                    {viewable(file) ? (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => openFile(file)}>
+                        <Eye size={13} /> View
+                      </button>
+                    ) : file.url ? (
+                      <a className="btn btn-ghost btn-sm" href={file.url} target="_blank" rel="noreferrer">
+                        <ExternalLink size={13} /> Open
+                      </a>
+                    ) : null}
                   </div>
                 ))}
             </div>

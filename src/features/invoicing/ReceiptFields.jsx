@@ -2,8 +2,9 @@
 // their invoice form; the office fills or corrects it when recording a payment.
 
 import { useEffect, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Eye } from "lucide-react";
 import Alert from "@/components/Alert";
+import { viewKind } from "@/helpers/imageFile";
 import { useImageViewer } from "@/hooks/useImageViewer";
 import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
@@ -61,7 +62,7 @@ export default function ReceiptFields({ value, onChange, fileRequired = false, s
   );
 }
 
-/** The attached receipt, to look at: a picture inline, a PDF in a new tab. */
+/** The attached receipt, to look at: a picture or a PDF in the file viewer, anything else as a link. */
 export function ReceiptPreview({ file, name }) {
   const [url, setUrl] = useState("");
   const { show, viewer } = useImageViewer();
@@ -71,17 +72,27 @@ export function ReceiptPreview({ file, name }) {
     return () => URL.revokeObjectURL(made);
   }, [file]);
   if (!url) return null;
+  const kind = viewKind({ type: file.type, name });
   return (
     <div style={{ margin: "10px 0" }}>
-      {file.type.startsWith("image/") ? (
-        <button type="button" onClick={() => show([{ name, src: url }])} title={`View ${name}`} aria-label={`View ${name}`} style={{ padding: 0, border: 0, background: "none", cursor: "zoom-in", display: "block" }}>
+      {kind === "image" ? (
+        <button type="button" onClick={() => show([{ name, src: url, kind }])} title={`View ${name}`} aria-label={`View ${name}`} style={{ padding: 0, border: 0, background: "none", cursor: "zoom-in", display: "block" }}>
           <img src={url} alt={name} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 8, display: "block", marginBottom: 6 }} />
         </button>
       ) : null}
       {viewer}
-      <a className="btn btn-ghost btn-sm" href={url} target="_blank" rel="noreferrer">
-        <ExternalLink size={14} /> Open {name}
-      </a>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        {kind === "pdf" ? (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => show([{ name, src: url, kind }])} title={`View ${name}`} aria-label={`View ${name}`}>
+            <Eye size={14} /> View the receipt
+          </button>
+        ) : kind !== "image" ? (
+          <a className="btn btn-ghost btn-sm" href={url} target="_blank" rel="noreferrer" title={`Open ${name}`} aria-label={`Open ${name}`}>
+            <ExternalLink size={14} /> Open the receipt
+          </a>
+        ) : null}
+        <span className="row-meta">{name}</span>
+      </div>
     </div>
   );
 }

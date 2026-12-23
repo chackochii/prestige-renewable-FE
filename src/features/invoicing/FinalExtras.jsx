@@ -9,9 +9,9 @@ import Badge from "@/components/Badge";
 import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
 import { PhotoThumb } from "@/features/construction/TaskPhotos";
+import StoredFileLink from "@/components/StoredFileLink";
 import { money, round2, sumAmounts } from "@/helpers/invoicing";
 import { getConstruction } from "@/services/api/constructionApi";
-import { fetchDocumentBlob } from "@/services/api/leadsApi";
 
 const VARIATION_TONE = { approved: "success", sent: "info", draft: "neutral" };
 
@@ -76,18 +76,6 @@ export default function FinalExtras({ jobId, value, onChange, onUncharged, disab
     return setAmount("");
   };
 
-  const openBill = async (bill) => {
-    const tab = window.open("", "_blank"); // from the click, before waiting on the file
-    try {
-      const url = URL.createObjectURL(await fetchDocumentBlob(jobId, bill.id));
-      if (tab) tab.location.href = url;
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (err) {
-      tab?.close();
-      setError(err.message);
-    }
-  };
-
   return (
     <>
       {error ? <Alert tone="warning">{error}</Alert> : null}
@@ -136,9 +124,9 @@ export default function FinalExtras({ jobId, value, onChange, onUncharged, disab
       {site?.bills.length ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {site.bills.map((bill) => (
-            <button key={bill.id} type="button" className="btn btn-ghost btn-sm" onClick={() => openBill(bill)}>
-              <FileText size={14} /> {bill.name}
-            </button>
+            <span key={bill.id} className="btn btn-ghost btn-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <FileText size={14} /> <StoredFileLink oppId={jobId} file={bill} files={site.bills} />
+            </span>
           ))}
         </div>
       ) : null}
