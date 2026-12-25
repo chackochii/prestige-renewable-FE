@@ -157,20 +157,6 @@ export function dateFromToday(days = 0) {
   return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
 }
 
-export const totalsOf = (payments) =>
-  payments
-    .filter((p) => p.status !== "cancelled")
-    .reduce(
-      (acc, p) => ({
-        owed: round2(acc.owed + p.amountInc),
-        received: round2(acc.received + p.received),
-        balance: round2(acc.balance + p.balance),
-        overdue: round2(acc.overdue + (p.status === "overdue" ? p.balance : 0)),
-        overdueCount: acc.overdueCount + (p.status === "overdue" ? 1 : 0),
-      }),
-      { owed: 0, received: 0, balance: 0, overdue: 0, overdueCount: 0 },
-    );
-
 export const invoiceEmailSubject = (invoice) => `Tax invoice ${invoice.number} from ${invoice.business.name}`;
 
 export function invoiceEmailBody({ invoice, link, senderName }) {

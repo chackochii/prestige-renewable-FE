@@ -73,8 +73,12 @@ const inboxSlice = createSlice({
       const matchesFilter =
         (!filter.priority || filter.priority === incoming.priority) && (!filter.event || filter.event === incoming.event);
       if (matchesFilter) {
-        state.items.unshift(incoming);
         state.total += 1;
+        // The newest notice belongs on the first page only; on the others the count moves and the page stays put.
+        if ((filter.page ?? 1) === 1) {
+          state.items.unshift(incoming);
+          if (filter.pageSize && state.items.length > filter.pageSize) state.items.pop();
+        }
       }
       if (!incoming.read) state.unread += 1;
     },
@@ -112,9 +116,13 @@ const inboxSlice = createSlice({
         if (row && !row.read) state.unread = Math.max(0, state.unread - 1);
         if (row) row.read = true;
         // An unread-only list drops it once read.
-        if (state.query?.unread) state.items = state.items.filter((n) => n.id !== action.payload.id);
+        if (state.query?.unread && row) {
+          state.items = state.items.filter((n) => n.id !== action.payload.id);
+          state.total = Math.max(0, state.total - 1);
+        }
       })
       .addCase(markAllNotificationsRead.fulfilled, (state) => {
+        if (state.query?.unread) state.total = 0;
         state.items = state.query?.unread ? [] : state.items.map((n) => ({ ...n, read: true }));
         state.unread = 0;
       })

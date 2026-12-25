@@ -453,6 +453,7 @@ export default function LeadPackPanel({ opp, unit, canEdit, onMoved }) {
         referrers={referrers}
         unit={unit}
         disabled={!canEdit}
+        saved
         billFiles={billFiles}
         onUploadBills={canEdit ? uploadBills : undefined}
         uploadingBills={uploadingBills}

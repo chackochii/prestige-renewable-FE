@@ -52,14 +52,31 @@ export function blockedOn(opp, userName) {
   return null;
 }
 
-/** The statuses a job can show, for the pipeline's Status filter. */
+/**
+ * The statuses a job can show, for the pipeline's Status filter, with the
+ * stages each one can occur at (`from`–`to`, inclusive; null = no limit), so a
+ * board offers only what its records can carry: New is a lead at Leads,
+ * Blocked and Re-quote belong to Estimation, Closed is a finished job (offered
+ * where closed jobs can be on screen — see StageBoard). Variation is not
+ * offered (`offered: false`): nothing in the app sets variationPending, so it
+ * always came back empty; a link that carries it still works.
+ */
 export const JOB_STATUS_OPTIONS = [
-  { key: "new", label: "New" },
-  { key: "blocked", label: "Blocked" },
-  { key: "requote", label: "Re-quote" },
-  { key: "variation", label: "Variation" },
-  { key: "none", label: "No status" },
+  { key: "closed", label: "Closed", from: null, to: null },
+  { key: "new", label: "New", from: FIRST_STAGE, to: FIRST_STAGE },
+  { key: "blocked", label: "Blocked", from: ESTIMATION_STAGE, to: ESTIMATION_STAGE },
+  { key: "requote", label: "Re-quote", from: ESTIMATION_STAGE, to: ESTIMATION_STAGE },
+  { key: "variation", label: "Variation", from: null, to: null, offered: false },
+  { key: "none", label: "No status", from: null, to: null },
 ];
+
+/** Whether a status option can occur in the stage range min–max (inclusive; null = open). */
+export function statusFitsStages(option, min = null, max = null) {
+  if (!option || option.offered === false) return false;
+  const lo = option.from ?? -Infinity;
+  const hi = option.to ?? Infinity;
+  return (max === null || lo <= Number(max)) && (min === null || hi >= Number(min));
+}
 
 /** Who captured the lead. Falls back to the lead owner where the API sends no author. */
 export function createdById(opp) {
@@ -76,6 +93,10 @@ export function isNewLead(opp) {
  * job is the thing worth seeing from across the board.
  */
 export function jobStatus(opp, { userName } = {}) {
+  // A finished job stays on the Jobs Board for tracking; the badge says it is over.
+  if (opp?.lifecycle === "Closed")
+    return { key: "closed", label: "Closed", tone: "success", title: "This job is finished - kept here for tracking" };
+
   const blocked = blockedOn(opp, userName);
   if (blocked) return { key: "blocked", label: "Blocked", tone: "danger", title: blocked };
 

@@ -4,8 +4,18 @@
 
 import { apiClient, unwrap, unwrapList } from "./client";
 
+/**
+ * One page of the invoices, with the figures over every match.
+ * params: { businessUnitId, opportunityId?, opportunityIds? ("1,2,3"), status?, outstanding?, receipts? ("waiting"),
+ *           search?, sort? ("newest" | "due"), page?, pageSize? } → { items, total, page, pageSize, totals }
+ */
 export async function listPayments(params) {
   return unwrapList(await apiClient.get("/customer-payments", { params }));
+}
+
+/** The stat cards, over every invoice of the unit: { totals, invoices, receiptsWaiting }. */
+export async function getPaymentSummary(params) {
+  return unwrap(await apiClient.get("/customer-payments/summary", { params }));
 }
 
 export async function createPayment(body) {

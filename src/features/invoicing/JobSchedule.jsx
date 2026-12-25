@@ -39,7 +39,7 @@ import {
 import { oppTitle } from "@/helpers/opportunity";
 import { changeInvoice, fetchPlan, raiseInvoice, savePlan } from "@/slices/invoicingSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { contractIncGstOf } from "@/helpers/invoiceContract";
+import { contractIncGstOf, gstRateOf } from "@/helpers/invoiceContract";
 
 // Extras not yet on an invoice have no place in the API yet, so they are remembered in this browser.
 const readStored = (key) => {
@@ -75,8 +75,9 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   const finalPayment = rows.find((r) => r.key === finalKey)?.payment ?? null;
 
   const [extras, setExtras] = useState(() => (finalPayment ? readExtras(finalPayment.notes) : readStored(extrasKey) || []));
-  const [gstRatePct, setGstRatePct] = useState(() => jobPayments[0]?.gstRatePct ?? 10);
-  const [drafts, setDrafts] = useState({}); // stage key → { percent?, dueAt? } typed and not yet saved
+  // The GST a new invoice starts with: the accepted quote's rate (0 for a no-GST quote). Each invoice can change it.
+  const defaultGst = serverPlan?.gstRatePct ?? gstRateOf(job);
+  const [drafts, setDrafts] = useState({}); // stage key → { percent?, dueAt?, gst? } typed and not yet saved
   const [busy, setBusy] = useState(null);
   const [unchargedVariations, setUnchargedVariations] = useState(0); // variations from Construction not on the final invoice yet
 
@@ -113,6 +114,19 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
   const firstOpenKey = rows.find((r) => !r.payment)?.key;
   const extrasChanged = finalPayment && writeExtras(extras) !== writeExtras(readExtras(finalPayment.notes));
   const clampPercent = (value) => Math.min(100, Math.max(0, round2(value)));
+  /** The GST rate on a row: what was typed, else the invoice's own, else the job's default. */
+  const gstOf = (row) => {
+    const typed = drafts[row.key]?.gst;
+    if (typed !== undefined && typed !== "") return Number(typed);
+    return row.payment ? Number(row.payment.gstRatePct) : defaultGst;
+  };
+  const gstProblem = (row) => {
+    const typed = drafts[row.key]?.gst;
+    if (typed === undefined) return "";
+    return typed === "" || !Number.isFinite(Number(typed)) || Number(typed) < 0 || Number(typed) > 100 ? "GST is between 0% and 100%." : "";
+  };
+  /** The GST inside an amount that includes it. */
+  const gstIn = (amount, rate) => round2(amount - amount / (1 + rate / 100));
 
   const overContract = (base, exceptKey) =>
     round2(rows.reduce((sum, r) => sum + (r.payment && r.key !== exceptKey ? r.base : 0), 0) + base) > contract + 0.01;
@@ -143,8 +157,12 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
     const extrasOnly = row.key === finalKey && extras.length > 0;
     if (!share && !row.payment && !(Number(percent) > 0) && !extrasOnly) hint = nothingToBill(row) ? `Nothing to bill on ${row.label}: the other stages already cover the whole price.${row.key === finalKey ? " Add a variation or extra below to raise it for the extras alone." : ""}` : `Give ${row.label} a share above 0% to raise it.`;
     if (!share && !row.payment && overContract(round2((contract * clampPercent(percent)) / 100), row.key)) share = `Only ${money(roomLeft(row.key))} is left to invoice.`;
+    // The extras alone only once the rest of the price is invoiced (the server holds to the same rule).
+    if (!share && !row.payment && row.key === finalKey && !(Number(percent) > 0) && extras.length && roomLeft(row.key) > 0.02)
+      share = `${money(roomLeft(row.key))} of the accepted price is not invoiced yet. Give ${row.label} a share, or raise the other stages first, before invoicing the extras alone.`;
     const due = row.payment ? (dueTyped === undefined ? "" : dueDateProblem(dueTyped, row.payment.dueAt || "")) : dueDateProblem(dueTyped ?? dateFromToday(7));
-    return { share, hint, due, any: Boolean(share || hint || due) };
+    const gst = gstProblem(row);
+    return { share, hint, due, gst, any: Boolean(share || hint || due || gst) };
   };
 
   /** A share typed on a stage not yet raised: keep it, and let the last open stage take up the difference. */
@@ -198,7 +216,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
     const percent = typed === undefined ? row.percent : clampPercent(typed);
     const base = percent === row.percent ? row.base : round2((contract * percent) / 100);
     const problems = problemsOf(row);
-    if (problems.any) return onError(problems.share || problems.hint || problems.due);
+    if (problems.any) return onError(problems.share || problems.hint || problems.due || problems.gst);
     const lines = row.key === finalKey ? extras : [];
     const number = invoiceNumberFor(job, jobPayments);
     return send(
@@ -208,7 +226,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
         milestone: row.key,
         description: describe(row.label, percent, lines),
         amountInc: round2(base + sumAmounts(lines)),
-        gstRatePct,
+        gstRatePct: gstOf(row),
         invoiceNumber: number,
         dueAt: drafts[row.key]?.dueAt ?? dateFromToday(7),
         notes: lines.length ? writeExtras(lines) : undefined,
@@ -223,7 +241,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
     const percent = typed === undefined ? row.percent : clampPercent(typed);
     const base = percent === row.percent ? row.base : round2((contract * percent) / 100);
     const problems = problemsOf(row);
-    if (problems.any) return onError(problems.share || problems.due);
+    if (problems.any) return onError(problems.share || problems.due || problems.gst);
     const lines = row.key === finalKey ? extras : row.extras;
     return send(
       row.key,
@@ -231,6 +249,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
         id: row.payment.id,
         body: {
           amountInc: round2(base + sumAmounts(lines)),
+          gstRatePct: gstOf(row),
           description: describe(row.label, percent, lines),
           dueAt: drafts[row.key]?.dueAt ?? row.payment.dueAt,
           notes: writeExtras(lines),
@@ -265,13 +284,6 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
         icon={<ReceiptText size={16} />}
         actions={
           <>
-            <div className="field" style={{ margin: 0 }}>
-              <select aria-label="GST on these invoices" value={gstRatePct} onChange={(e) => setGstRatePct(Number(e.target.value))}>
-                <option value={10}>Includes 10% GST</option>
-                <option value={0}>No GST</option>
-                {![0, 10].includes(Number(gstRatePct)) ? <option value={gstRatePct}>Includes {gstRatePct}% GST</option> : null}
-              </select>
-            </div>
             <button type="button" className="btn btn-ghost btn-sm" onClick={standardSplit}>
               <RotateCcw size={14} /> Standard split
             </button>
@@ -292,6 +304,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
             payment &&
             ((typed !== undefined && typed !== row.percent) ||
               (drafts[row.key]?.dueAt !== undefined && drafts[row.key].dueAt !== payment.dueAt) ||
+              (drafts[row.key]?.gst !== undefined && Number(drafts[row.key].gst) !== Number(payment.gstRatePct)) ||
               (row.key === finalKey && extrasChanged));
           const lines = payment ? row.extras : row.key === finalKey ? extras : [];
           const problems = problemsOf(row);
@@ -312,7 +325,12 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
                   <Badge tone={status.tone}>{status.label}</Badge>
                   {payment ? <span className="row-meta">{payment.invoiceNumber}</span> : null}
                 </div>
-                <strong style={{ fontSize: 20 }}>{money(payment ? row.amount : row.base + sumAmounts(lines))}</strong>
+                <span style={{ textAlign: "right" }}>
+                  <strong style={{ fontSize: "calc(20px * var(--text-scale))" }}>{money(payment ? row.amount : row.base + sumAmounts(lines))}</strong>
+                  <span className="row-meta" style={{ display: "block" }}>
+                    {gstOf(row) > 0 ? `Includes ${money(gstIn(payment ? row.amount : row.base + sumAmounts(lines), gstOf(row)))} GST (${gstOf(row)}%)` : "No GST"}
+                  </span>
+                </span>
               </div>
 
               <div className="form-grid auto" style={{ alignItems: "end" }}>
@@ -342,6 +360,25 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
                     onChange={(e) => draft(row.key, { dueAt: e.target.value })}
                   />
                   {problems.due ? <span className="field-error">{problems.due}</span> : null}
+                </div>
+                <div className={`field${problems.gst ? " invalid" : ""}`}>
+                  <label htmlFor={`gst-${row.key}`}>GST (%)</label>
+                  <NumberInput
+                    id={`gst-${row.key}`}
+                    value={drafts[row.key]?.gst ?? (payment ? Number(payment.gstRatePct) : defaultGst)}
+                    min={0}
+                    max={100}
+                    step="0.01"
+                    disabled={payment ? !canUpdate || payment.received > 0 : !canCreate}
+                    onChange={(gst) => draft(row.key, { gst })}
+                  />
+                  {problems.gst ? (
+                    <span className="field-error">{problems.gst}</span>
+                  ) : (
+                    <span className="hint" style={{ display: "block", marginTop: 4 }}>
+                      {payment && payment.received > 0 ? "Locked once money arrives." : `0 for no GST. The quote had ${defaultGst > 0 ? `${defaultGst}%` : "no GST"}.`}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -415,7 +452,7 @@ export default function JobSchedule({ job, unit, payments, canCreate, canUpdate,
 
       <Card title="Variations & extras on the final payment" icon={<Plus size={16} />} style={{ marginTop: 20 }}>
         <p className="lede" style={{ marginBottom: 14 }}>
-          Optional. Add what changed on site to the final payment - the crew&apos;s photos and bills are shown as proof. Prices include GST: the customer pays exactly what you enter. If the whole price was billed up front, the final payment can still be raised for the extras alone.
+          Optional. Add what changed on site to the final payment: the job&apos;s variations, and the bills uploaded under its extra materials (listed automatically, ticked on only if you want them charged). Prices include GST: the customer pays exactly what you enter. If the whole price was billed up front, the final payment can still be raised for the extras alone.
         </p>
         <FinalExtras jobId={job.id} value={extras} onChange={changeExtras} onUncharged={setUnchargedVariations} disabled={finalPayment ? !canUpdate : !canCreate} />
         {extrasChanged && canUpdate ? <Alert tone="info">Press Save changes on the final payment above to put this on its invoice.</Alert> : null}

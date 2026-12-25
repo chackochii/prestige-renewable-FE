@@ -7,8 +7,10 @@ import * as api from "@/services/api/marketingApi";
 import { logout } from "./authSlice";
 
 const initialState = {
-  items: [],
-  counts: null,
+  items: [], // one page of the campaigns
+  total: 0, // across every page (of the chosen status tab)
+  counts: null, // per status (and "all") across the search and platform, whatever the tab and page
+  unapproved: [], // live campaigns without an approved brief, across every page
   totals: null,
   query: null,
   status: "idle",
@@ -56,6 +58,8 @@ const marketingSlice = createSlice({
       .addCase(fetchCampaigns.fulfilled, (state, action) => {
         state.status = "succeeded";
         state.items = action.payload.items;
+        state.total = action.payload.total ?? action.payload.items.length;
+        state.unapproved = action.payload.unapproved ?? [];
         state.counts = action.payload.counts ?? null;
         state.totals = action.payload.totals ?? null;
       })

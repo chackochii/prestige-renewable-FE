@@ -10,6 +10,12 @@
 // page with numbered pages below, the most recently active first. The search
 // and the filter chips are applied by the API; the counts on the cards and
 // chips cover the whole board, not just the page.
+//
+// The board refreshes itself every minute while it is on screen (and on coming
+// back to the tab), so a customer's accept, decline or change request shows up
+// without pressing anything. The refresh is quiet — no dimming — and the job
+// picked below re-reads its proposals too, unless the person is in the middle
+// of sending or recording something there.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, CircleX, FilePen, Hourglass, MessageSquareText, Search, Send, Undo2 } from "lucide-react";
@@ -29,6 +35,7 @@ import { usePageParam } from "@/hooks/usePageParam";
 import { useUrlParam, useUrlSearch } from "@/hooks/useUrlParam";
 import { PAGE_SIZE } from "@/helpers/pagination";
 import { formatDate } from "@/helpers/dateTimeHelpers";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 import { boardStatus } from "@/helpers/proposals";
 import { getErrorMessage } from "@/services/api/client";
 import { getProposalBoard } from "@/services/api/proposalsApi";
@@ -43,6 +50,11 @@ const FILTERS = [
   { key: "accepted", label: "Accepted" },
   { key: "declined", label: "Declined" },
 ];
+
+/** How often the board re-reads itself while it is on screen. */
+const AUTO_REFRESH_MS = 60000;
+
+const clockTime = (date) => date.toLocaleTimeString("en-AU", { hour: "numeric", minute: "2-digit" });
 
 export default function ProposalsPage() {
   const { unitId } = useBusinessUnit();
@@ -61,11 +73,17 @@ export default function ProposalsPage() {
   // Only the newest request may land: an older answer arriving late (a fast
   // typist, a quick page change) is dropped.
   const latest = useRef(0);
+  const inFlight = useRef(false);
+  const [updatedAt, setUpdatedAt] = useState(null);
+  // Bumped by each automatic refresh, so the job picked below re-reads its own proposals.
+  const [refreshTick, setRefreshTick] = useState(0);
 
-  const load = useCallback(async () => {
+  // quiet: an automatic refresh — the table is not dimmed while it runs.
+  const load = useCallback(async ({ quiet = false } = {}) => {
     if (!unitId) return;
     const ticket = ++latest.current;
-    setLoading(true);
+    inFlight.current = true;
+    if (!quiet) setLoading(true);
     try {
       const result = await getProposalBoard({
         businessUnitId: unitId,
@@ -77,18 +95,32 @@ export default function ProposalsPage() {
       if (ticket !== latest.current) return;
       setBoard(result);
       setError("");
+      setUpdatedAt(new Date());
     } catch (err) {
       if (ticket !== latest.current) return;
       setError(getErrorMessage(err, "Proposals could not be loaded."));
       setBoard((held) => held ?? { items: [], total: 0, counts: null });
     } finally {
-      if (ticket === latest.current) setLoading(false);
+      if (ticket === latest.current) {
+        inFlight.current = false;
+        setLoading(false);
+      }
     }
   }, [unitId, term, filter, page]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Skipped while a load is still running (a slow board, a page change): the next tick catches up.
+  useAutoRefresh(
+    useCallback(() => {
+      if (inFlight.current) return;
+      load({ quiet: true });
+      setRefreshTick((n) => n + 1);
+    }, [load]),
+    { intervalMs: AUTO_REFRESH_MS, enabled: Boolean(unitId) },
+  );
 
   const rows = board?.items ?? null;
   const counts = board?.counts ?? { all: 0, draft: 0, waiting: 0, changes: 0, requote: 0, accepted: 0, declined: 0 };
@@ -138,6 +170,11 @@ export default function ProposalsPage() {
           ))}
         </div>
 
+        {updatedAt ? (
+          <p className="row-meta" style={{ margin: "0 0 10px" }} aria-live="polite">
+            Updated {clockTime(updatedAt)} - refreshes every minute.
+          </p>
+        ) : null}
         {error ? <Alert tone="danger">{error}</Alert> : null}
         {rows === null ? (
           <LoadingState label="Loading proposals…" />
@@ -212,7 +249,13 @@ export default function ProposalsPage() {
 
       {selected ? (
         <div style={{ marginTop: 20 }}>
-          <ProposalWorkflow key={selected.opportunity.id} opportunity={selected.opportunity} canEdit={canEdit} onChanged={load} />
+          <ProposalWorkflow
+            key={selected.opportunity.id}
+            opportunity={selected.opportunity}
+            canEdit={canEdit}
+            onChanged={() => load()}
+            refreshTick={refreshTick}
+          />
         </div>
       ) : null}
     </>

@@ -2,7 +2,7 @@
 // they appear straight away in Inventory's purchase orders and on each
 // product's supplier prices. Changing them needs equipment.update.
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import AdminNav from "@/components/AdminNav";
 import Alert from "@/components/Alert";
@@ -12,8 +12,13 @@ import Field from "@/components/Field";
 import LoadingState from "@/components/LoadingState";
 import Modal from "@/components/Modal";
 import PageHeader from "@/components/PageHeader";
+import Pagination from "@/components/Pagination";
 import { PERMISSIONS } from "@/constants/permissions";
+import { PAGE_SIZE } from "@/helpers/pagination";
 import { useAuth } from "@/hooks/useAuth";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePageParam } from "@/hooks/usePageParam";
+import { usePagedList } from "@/hooks/usePagedList";
 import { getErrorMessage } from "@/services/api/client";
 import { createSupplier, deleteSupplier, listSuppliers, updateSupplier } from "@/services/api/inventoryApi";
 import { isBlank, isEmail } from "@/utils/validators";
@@ -101,28 +106,17 @@ function SupplierModal({ supplier, onClose, onSaved }) {
 export default function SuppliersPage() {
   const { hasPermission } = useAuth();
   const canManage = hasPermission(PERMISSIONS.EQUIPMENT_UPDATE);
-  const [state, setState] = useState({ items: [], loading: true, error: "" });
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null); // a supplier, or {} for a new one
   const [removing, setRemoving] = useState(null);
   const [busy, setBusy] = useState(false);
   const [removeError, setRemoveError] = useState("");
 
-  const load = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: "" }));
-    try {
-      const r = await listSuppliers({ includeInactive: 1 });
-      setState({ items: r.items, loading: false, error: "" });
-    } catch (err) {
-      setState((s) => ({ ...s, loading: false, error: getErrorMessage(err, "Could not load the suppliers.") }));
-    }
-  }, []);
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const term = search.trim().toLowerCase();
-  const rows = state.items.filter((s) => !term || [s.name, s.code, s.contactName, s.email].some((v) => String(v ?? "").toLowerCase().includes(term)));
+  // The API searches and pages the suppliers: only the rows of this page are held.
+  const term = useDebouncedValue(search.trim(), 300);
+  const [page, setPage] = usePageParam(term);
+  const list = usePagedList(listSuppliers, { includeInactive: 1, ...(term ? { search: term } : {}), page, pageSize: PAGE_SIZE });
+  const { items: rows, total, loading, error, reload: load } = list;
 
   return (
     <>
@@ -138,17 +132,17 @@ export default function SuppliersPage() {
         }
       />
       <AdminNav />
-      {state.error ? <Alert tone="danger">{state.error}</Alert> : null}
+      {error ? <Alert tone="danger">{error}</Alert> : null}
       <div className="toolbar">
         <input className="search" type="search" placeholder="Search name, code or contact" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <div className="card card-pad">
-        {state.loading && !state.items.length ? (
+        {loading && !rows.length ? (
           <LoadingState label="Loading suppliers…" />
         ) : !rows.length ? (
           <EmptyState title={term ? "No supplier matches" : "No suppliers yet"} body={term ? "Try another name." : "Add the first supplier to start raising purchase orders."} />
         ) : (
-          <div className="table-wrap">
+          <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
             <table className="table stack">
               <thead>
                 <tr>
@@ -194,6 +188,7 @@ export default function SuppliersPage() {
             </table>
           </div>
         )}
+        <Pagination page={page} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} noun="suppliers" loading={loading} />
       </div>
       {editing ? (
         <SupplierModal

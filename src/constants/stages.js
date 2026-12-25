@@ -103,6 +103,9 @@ export const LIFECYCLES = {
 
 export const CLOSED_LIFECYCLES = ["Won", "Lost", "Closed"];
 
+/** The lifecycle filter the Jobs Board opens on: running jobs and finished ones, so a job stays there for tracking after it is closed. */
+export const ACTIVE_AND_CLOSED = "Active,Closed";
+
 export function lifecycleMeta(lifecycle) {
   return LIFECYCLES[lifecycle] || LIFECYCLES.Active;
 }

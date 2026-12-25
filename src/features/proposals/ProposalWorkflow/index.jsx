@@ -16,8 +16,13 @@
 //
 // `embedded` drops the card chrome for use inside another card — the
 // opportunity page's stage-3 panel already has a heading of its own.
+//
+// `refreshTick` (the Proposals page's auto-refresh) re-reads the job's
+// proposals in place each time it changes, so a customer's answer shows up on
+// its own — skipped while the person is sending, recording an answer, asking
+// for a re-quote or uploading, so nothing they are doing is disturbed.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Download, FileUp, Mail, PhoneCall, RefreshCw, Send, Undo2 } from "lucide-react";
 import Alert from "@/components/Alert";
@@ -132,7 +137,7 @@ function EmailNotice({ prepared, onDownload, onDismiss }) {
   );
 }
 
-export default function ProposalWorkflow({ opportunity, canEdit = false, onChanged, embedded = false }) {
+export default function ProposalWorkflow({ opportunity, canEdit = false, onChanged, embedded = false, refreshTick = 0 }) {
   const { unit } = useBusinessUnit();
   const { user } = useAuth();
   const { notify } = useNotifications();
@@ -149,15 +154,18 @@ export default function ProposalWorkflow({ opportunity, canEdit = false, onChang
 
   const id = opportunity?.id;
 
-  const load = useCallback(async () => {
+  // quiet: the auto-refresh — a failed re-read keeps what is on screen rather than emptying it.
+  const load = useCallback(async ({ quiet = false } = {}) => {
     if (!id) return;
-    setError("");
+    if (!quiet) setError("");
     try {
       const [list, saved, rounds] = await Promise.all([listProposals(id), listQuoteVersions(id), listRequotes(id)]);
       setProposals(list ?? []);
       setVersions(saved ?? []);
       setRequotes(rounds ?? []);
+      if (quiet) setError("");
     } catch (err) {
+      if (quiet) return;
       setError(getErrorMessage(err, "Proposals could not be loaded."));
       setProposals([]);
     }
@@ -171,6 +179,19 @@ export default function ProposalWorkflow({ opportunity, canEdit = false, onChang
     setPrepared(null);
     load();
   }, [load]);
+
+  // The page's auto-refresh: re-read in place (no reset), unless something is under way here.
+  const busy = composing || recording || requoting || resending || uploading;
+  const busyRef = useRef(busy);
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
+  const seenTick = useRef(refreshTick);
+  useEffect(() => {
+    if (refreshTick === seenTick.current) return;
+    seenTick.current = refreshTick;
+    if (!busyRef.current) load({ quiet: true });
+  }, [refreshTick, load]);
 
   if (!opportunity) return null;
 

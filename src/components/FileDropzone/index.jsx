@@ -1,4 +1,9 @@
 // Drag-and-drop / click-to-browse file picker, with a flat list of what's attached.
+// Without `onSelect` it is the list alone (for someone who may look but not
+// upload): each picture or PDF still opens in the file viewer.
+//
+// A file with a `url` opens when pressed; `pending: true` marks one picked but not
+// uploaded yet (it may carry a local preview `url` all the same).
 
 import { useRef, useState } from "react";
 import { CloudUpload, Paperclip } from "lucide-react";
@@ -17,8 +22,17 @@ export default function FileDropzone({ files = [], onSelect, disabled = false, u
     if (list.length) onSelect?.(list);
   };
 
+  const readOnly = !onSelect;
+  const nameRow = (f) => (
+    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+      <Paperclip size={14} />
+      <span className="row-title">{f.filename}</span>
+    </div>
+  );
+
   return (
     <div>
+      {readOnly ? null : (
       <div
         className={`dropzone ${dragging ? "dragging" : ""}`.trim()}
         role="button"
@@ -51,23 +65,19 @@ export default function FileDropzone({ files = [], onSelect, disabled = false, u
           }}
         />
       </div>
+      )}
 
       {files.length ? (
         <div className="dropzone-list list-stack">
           {files.map((f) =>
             f.url ? (
               <FileLink key={f.id} file={f} files={files} className="list-row">
-                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <Paperclip size={14} />
-                  <span className="row-title">{f.filename}</span>
-                </div>
+                {nameRow(f)}
+                {f.pending ? <span className="row-meta">Ready to upload</span> : null}
               </FileLink>
             ) : (
               <div key={f.id} className="list-row">
-                <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                  <Paperclip size={14} />
-                  <span className="row-title">{f.filename}</span>
-                </div>
+                {nameRow(f)}
                 <span className="row-meta">Ready to upload</span>
               </div>
             ),

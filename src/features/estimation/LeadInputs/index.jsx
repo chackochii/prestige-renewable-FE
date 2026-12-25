@@ -150,6 +150,9 @@ function OptionalRow({ row, canEdit, onSave, saving, selecting = false, selected
           )}
           {canEdit && upload?.onSelect ? (
             <FileDropzone files={upload.files || []} onSelect={upload.onSelect} uploading={Boolean(upload.uploading)} />
+          ) : upload?.files?.length ? (
+            // Read-only: what is attached still opens in the file viewer.
+            <FileDropzone files={upload.files} />
           ) : null}
         </span>
       </div>

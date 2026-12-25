@@ -5,13 +5,14 @@
 // salesperson or coordinator needs to go. Opening one shows the request and
 // its response form, never the requesting department's module.
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { HandHelping, Inbox, Send } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
 import PageHeader from "@/components/PageHeader";
+import Pagination from "@/components/Pagination";
 import StatCard from "@/components/StatCard";
 import Tabs from "@/components/Tabs";
 import RequestDetail from "@/features/collaboration/RequestDetail";
@@ -23,13 +24,14 @@ import {
   priorityMeta,
   REQUEST_KINDS,
   requestCode,
-  statusMeta,
 } from "@/constants/collaboration";
-import { formatDate, isOverdue } from "@/helpers/dateTimeHelpers";
+import { formatDate } from "@/helpers/dateTimeHelpers";
+import { PAGE_SIZE } from "@/helpers/pagination";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { useAuth } from "@/hooks/useAuth";
+import { usePageParam } from "@/hooks/usePageParam";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { fetchAssignedRequests, fetchRaisedRequests } from "@/slices/collaborationSlice";
+import { fetchAssignedRequests, fetchRaisedRequests, fetchRequestCounts } from "@/slices/collaborationSlice";
 
 const TABS = [
   { key: "assigned", label: "Assigned to me", icon: <Inbox size={14} /> },
@@ -40,40 +42,39 @@ export default function RequestsPage() {
   const dispatch = useAppDispatch();
   const { user } = useAuth();
   const { unit, unitId } = useBusinessUnit();
-  const { assigned, assignedStatus, assignedError, raised, raisedStatus, raisedError } = useAppSelector(
+  const { assigned, assignedTotal, assignedStatus, assignedError, raised, raisedTotal, raisedStatus, raisedError, counts } = useAppSelector(
     (s) => s.collaboration,
   );
   const [tab, setTab] = useState("assigned");
   const [department, setDepartment] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const [open, setOpen] = useState(null);
+  const [page, setPage] = usePageParam(`${tab}|${department}|${showClosed}`);
 
-  useEffect(() => {
+  // The API filters, orders (what is overdue first, then the most important) and pages the requests;
+  // only the page on screen is held. The stat cards are counted by the API across every page.
+  const query = useMemo(
+    () => ({ businessUnitId: unitId, ...(showClosed ? {} : { open: 1 }), ...(department ? { department } : {}), sort: "attention", page, pageSize: PAGE_SIZE }),
+    [unitId, showClosed, department, page],
+  );
+  const queryKey = JSON.stringify(query);
+  const load = useCallback(() => {
     if (!unitId) return;
-    dispatch(fetchAssignedRequests({ businessUnitId: unitId }));
-    dispatch(fetchRaisedRequests({ businessUnitId: unitId }));
-  }, [unitId, dispatch]);
+    dispatch((tab === "assigned" ? fetchAssignedRequests : fetchRaisedRequests)(JSON.parse(queryKey)));
+    dispatch(fetchRequestCounts(unitId));
+  }, [dispatch, unitId, tab, queryKey]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const source = tab === "assigned" ? assigned : raised;
+  const rows = tab === "assigned" ? assigned : raised;
+  const total = tab === "assigned" ? assignedTotal : raisedTotal;
   const status = tab === "assigned" ? assignedStatus : raisedStatus;
   const error = tab === "assigned" ? assignedError : raisedError;
 
-  const rows = useMemo(
-    () =>
-      source
-        .filter((r) => (department ? r.department === department : true))
-        .filter((r) => (showClosed ? true : statusMeta(r.kind, r.status).open))
-        .sort((a, b) => {
-          const overdue = Number(isOverdue(b.dueAt)) - Number(isOverdue(a.dueAt));
-          if (overdue) return overdue;
-          return priorityMeta(a.priority).order - priorityMeta(b.priority).order;
-        }),
-    [source, department, showClosed],
-  );
-
-  const openCount = assigned.filter((r) => statusMeta(r.kind, r.status).open).length;
-  const overdueCount = assigned.filter((r) => statusMeta(r.kind, r.status).open && isOverdue(r.dueAt)).length;
-  const waitingCount = raised.filter((r) => statusMeta(r.kind, r.status).open).length;
+  const openCount = counts.assigned?.open ?? 0;
+  const overdueCount = counts.assigned?.overdue ?? 0;
+  const waitingCount = counts.raised?.open ?? 0;
 
   return (
     <>
@@ -124,7 +125,7 @@ export default function RequestsPage() {
       ) : null}
 
       <div className="card card-pad">
-        {status === "loading" && !source.length ? (
+        {status === "loading" && !rows.length ? (
           <LoadingState label="Loading requests…" />
         ) : !rows.length ? (
           <EmptyState
@@ -137,7 +138,7 @@ export default function RequestsPage() {
             }
           />
         ) : (
-          <div className="table-wrap">
+          <div className={`table-wrap${status === "loading" ? " is-refreshing" : ""}`}>
             <table className="table stack">
               <thead>
                 <tr>
@@ -197,7 +198,18 @@ export default function RequestsPage() {
         )}
       </div>
 
-      {open ? <RequestDetail request={open} timeZone={unit?.timezone} onClose={() => setOpen(null)} /> : null}
+      {rows.length || total ? <Pagination page={page} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} noun="requests" loading={status === "loading"} /> : null}
+
+      {open ? (
+        <RequestDetail
+          request={open}
+          timeZone={unit?.timezone}
+          onClose={() => {
+            setOpen(null);
+            load(); // what was done may have closed it
+          }}
+        />
+      ) : null}
     </>
   );
 }

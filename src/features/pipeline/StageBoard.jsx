@@ -11,7 +11,8 @@
 // filtered board or list is a link somebody can send — and Back from a job
 // returns to the list as it was. The list shows 12 jobs a page with numbered
 // pages below, newest first; every filter is applied by the API across the
-// whole pipeline. The board shows the newest 200.
+// whole pipeline. The board shows 200 cards at a time, newest first, with the
+// same pager below it for the next 200.
 
 import { useCallback, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -25,10 +26,10 @@ import JobCard from "@/components/JobCard";
 import OppCell from "@/components/OppCell";
 import Pagination from "@/components/Pagination";
 import { oppTitle } from "@/helpers/opportunity";
-import { enabledStagesFor, nextStageFor, stageById } from "@/constants/stages";
+import { ACTIVE_AND_CLOSED, enabledStagesFor, nextStageFor, stageById } from "@/constants/stages";
 import { PERMISSIONS } from "@/constants/permissions";
 import { canAdvanceFrom, canViewStage, viewableStages } from "@/helpers/stageAccess";
-import { createdById, jobStatus, JOB_STATUS_OPTIONS } from "@/helpers/jobStatus";
+import { createdById, jobStatus, JOB_STATUS_OPTIONS, statusFitsStages } from "@/helpers/jobStatus";
 
 /** The board has no pages: it shows this many of the newest jobs, every column at once. */
 const BOARD_LIMIT = 200;
@@ -45,6 +46,9 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { useAppDispatch } from "@/store";
 import { advanceStage } from "@/slices/leadsSlice";
 
+// Won is listed only for a link that already carries it: nothing in the app sets
+// it (an accepted job stays Active and moves on to Approvals), so as a choice it
+// only ever came back empty.
 const LIFECYCLE_OPTIONS = [
   { value: "Active", label: "Active" },
   { value: "Won", label: "Won" },
@@ -53,16 +57,19 @@ const LIFECYCLE_OPTIONS = [
   { value: "all", label: "All lifecycles" },
 ];
 
+/** Whether a lifecycle filter lets finished (Closed) jobs through. */
+const lifecycleShowsClosed = (value) => value === "all" || value.split(",").includes("Closed");
+
 /**
  * title, the header `actions`, and the stage range it shows: `minStage` and/or
  * `maxStage` (inclusive). A ?stage= outside the range is ignored.
  */
-export default function StageBoard({ title, actions, minStage = null, maxStage = null }) {
+export default function StageBoard({ title, actions, minStage = null, maxStage = null, defaultLifecycle = "Active" }) {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { user, hasPermission } = useAuth();
   const { unit } = useBusinessUnit();
-  const { users, sales, byId, userName } = useUnitUsers();
+  const { users, active, sales, byId, userName } = useUnitUsers();
   const { notify } = useNotifications();
   const [params] = useSearchParams();
   const writeParams = useSearchParamWriter();
@@ -77,11 +84,27 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
   );
   const requestedStage = params.get("stage") || "";
   const stageFilter = requestedStage && inRange(requestedStage) && canViewStage(user, requestedStage) ? requestedStage : "";
-  const lifecycle = params.get("life") || "Active";
+  const lifecycle = params.get("life") || defaultLifecycle;
+  const lifecycleOptions = [
+    ...(defaultLifecycle === ACTIVE_AND_CLOSED ? [{ value: ACTIVE_AND_CLOSED, label: "Active + closed" }] : []),
+    ...LIFECYCLE_OPTIONS.filter((o) => o.value !== "Won" || lifecycle === "Won"),
+  ];
   const view = params.get("view") === "board" ? "board" : "list";
   const ownerId = params.get("owner") || "";
   const authorId = params.get("author") || "";
   const statusKey = params.get("status") || "";
+  // A finished job is only on the board when its lifecycle lets it through: no "Closed" status
+  // to pick where it never shows (unless a link already carries it).
+  // And only the statuses a record in this board's stages (or the stage picked) can
+  // carry: New is a lead at Leads, Blocked and Re-quote are Estimation's, so the
+  // Jobs Board does not offer them. The status a link carries is always kept.
+  const statusMin = stageFilter ? Number(stageFilter) : minStage;
+  const statusMax = stageFilter ? Number(stageFilter) : maxStage;
+  const statusOptions = JOB_STATUS_OPTIONS.filter(
+    (o) =>
+      o.key === statusKey ||
+      ((o.key !== "closed" || lifecycleShowsClosed(lifecycle)) && statusFitsStages(o, statusMin, statusMax)),
+  );
   // Every filter is applied by the API, not in the browser: with only one page
   // of the pipeline loaded, filtering here would silently miss the rest.
   const filters = {
@@ -94,11 +117,10 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
       ? { stage: stageFilter }
       : { ...(minStage !== null ? { minStage } : {}), ...(maxStage !== null ? { maxStage } : {}) }),
   };
-  const [page, setPage] = usePageParam(JSON.stringify(filters));
-  const { items, error, ready, loading, reload, total } = useOpportunities(filters, {
-    page: view === "board" ? 1 : page,
-    pageSize: view === "board" ? BOARD_LIMIT : PAGE_SIZE,
-  });
+  // A page of the board is 200 cards, a page of the list 12: switching view starts again from the first.
+  const pageSize = view === "board" ? BOARD_LIMIT : PAGE_SIZE;
+  const [page, setPage] = usePageParam(JSON.stringify({ filters, view }));
+  const { items, error, ready, loading, reload, total } = useOpportunities(filters, { page, pageSize });
 
   /** One filter or the view, keeping the others; a history step, so Back undoes it. */
   const setParam = (key, value) =>
@@ -151,8 +173,20 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
     }
   };
 
-  const ownerOptions = sales.length ? sales : users;
-  const filtered = Boolean(stageFilter || ownerId || authorId || statusKey || search);
+  // The Owner column is the salesperson once one is assigned and whoever captured
+  // the lead before that (the API filters on exactly that), so anyone active in
+  // the unit can be an owner: salespeople first, then everyone else, with the
+  // signed-in person as "Mine" at the top. An owner a link names who is no
+  // longer active is kept, so the select never shows a filter it is not applying.
+  const myId = user?.id != null ? String(user.id) : "";
+  const salesIds = new Set(sales.map((u) => String(u.id)));
+  const otherActive = active.filter((u) => String(u.id) !== myId);
+  const salesOwners = otherActive.filter((u) => salesIds.has(String(u.id)));
+  const otherOwners = otherActive.filter((u) => !salesIds.has(String(u.id)));
+  const ownerElsewhere = ownerId && ownerId !== myId && !otherActive.some((u) => String(u.id) === ownerId);
+  // The lifecycle is a filter like the rest: moved off the board's default, it
+  // counts for Clear filters and for "No job matches these filters".
+  const filtered = Boolean(stageFilter || ownerId || authorId || statusKey || search || lifecycle !== defaultLifecycle);
 
   // Every filter in one write — written one after another, each used to
   // overwrite the last, and only one of them actually cleared.
@@ -160,7 +194,7 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
     setSearch("");
     writeParams(
       (next) => {
-        for (const key of ["q", "stage", "owner", "author", "status"]) next.delete(key);
+        for (const key of ["q", "stage", "owner", "author", "status", "life"]) next.delete(key);
       },
       { replace: false },
     );
@@ -210,7 +244,7 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
           aria-label="Status filter"
         >
           <option value="">All statuses</option>
-          {JOB_STATUS_OPTIONS.map((o) => (
+          {statusOptions.map((o) => (
             <option key={o.key} value={o.key}>
               {o.label}
             </option>
@@ -218,11 +252,26 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
         </select>
         <select className="select" value={ownerId} onChange={(e) => setParam("owner", e.target.value)} aria-label="Owner filter">
           <option value="">All owners</option>
-          {ownerOptions.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}
-            </option>
-          ))}
+          {myId ? <option value={myId}>Mine</option> : null}
+          {ownerElsewhere ? <option value={ownerId}>{userName(ownerId) || `User ${ownerId}`} (not active)</option> : null}
+          {salesOwners.length ? (
+            <optgroup label="Sales">
+              {salesOwners.map((u) => (
+                <option key={u.id} value={String(u.id)}>
+                  {u.name}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+          {otherOwners.length ? (
+            <optgroup label={salesOwners.length ? "Others" : "People"}>
+              {otherOwners.map((u) => (
+                <option key={u.id} value={String(u.id)}>
+                  {u.name}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
         </select>
         <select
           className="select"
@@ -243,7 +292,7 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
           onChange={(e) => setParam("life", e.target.value)}
           aria-label="Lifecycle filter"
         >
-          {LIFECYCLE_OPTIONS.map((o) => (
+          {lifecycleOptions.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -286,7 +335,7 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
         // there is nothing to show.
         <div className="card card-pad">
           <LoadingState label="Loading pipeline…" />
-          {view === "list" ? <Pagination page={page} total={total} onPageChange={setPage} noun="opportunities" loading={loading} /> : null}
+          <Pagination page={page} total={total} pageSize={pageSize} onPageChange={setPage} noun="opportunities" loading={loading} />
         </div>
       ) : ready && rows.length === 0 ? (
         <div className="card card-pad">
@@ -387,10 +436,13 @@ export default function StageBoard({ title, actions, minStage = null, maxStage =
         </div>
       )}
 
-      {view === "board" && total > rows.length ? (
-        <p className="row-meta" style={{ marginTop: 10 }}>
-          Showing the newest {rows.length} of {total} opportunities. Narrow the filters, or use the list to page through them all.
-        </p>
+      {view === "board" && total > BOARD_LIMIT ? (
+        <>
+          <p className="row-meta" style={{ marginTop: 10 }}>
+            The board shows {BOARD_LIMIT} cards at a time, newest first. Move on with the pages below, narrow the filters, or use the list.
+          </p>
+          <Pagination page={page} total={total} pageSize={BOARD_LIMIT} onPageChange={setPage} noun="opportunities" loading={loading} />
+        </>
       ) : null}
     </>
   );

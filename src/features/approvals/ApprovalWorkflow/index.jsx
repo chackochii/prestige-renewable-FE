@@ -96,6 +96,7 @@ export default function ApprovalWorkflow({
   // "Other Approvals": one approval from the unit's list (or a named one), added to the job.
   const [addKey, setAddKey] = useState("");
   const [removing, setRemoving] = useState(null); // { key, label } while the remove confirmation is open
+  const [reviewNote, setReviewNote] = useState(null); // the note typed while the "mark as reviewed" dialog is open
   const [customName, setCustomName] = useState("");
   const [saving, setSaving] = useState(false);
   const [savingChecklist, setSavingChecklist] = useState(false);
@@ -160,12 +161,12 @@ export default function ApprovalWorkflow({
     </>
   );
   // A revised quote's review, cleared by whoever works the approvals.
-  const markReviewed = async () => {
-    const note = window.prompt("Mark the approvals as reviewed against the revised quote. Add a note (optional):", "");
-    if (note === null) return;
+  const markReviewed = () => setReviewNote("");
+  const confirmReviewed = async () => {
     setReviewing(true);
     try {
-      await onMarkReviewed?.(note.trim() || undefined);
+      await onMarkReviewed?.(reviewNote.trim() || undefined);
+      setReviewNote(null);
       notify("Approvals marked as reviewed");
     } catch (err) {
       notifyError(typeof err === "string" ? err : err?.message || "The review could not be recorded.");
@@ -511,6 +512,28 @@ export default function ApprovalWorkflow({
           <ProcurementHistory job={job} />
         )}
       </div>
+      {reviewNote !== null ? (
+        <Modal
+          title="Mark as reviewed"
+          confirmClose={false}
+          body="Mark the approvals as reviewed against the revised quote."
+          onClose={() => setReviewNote(null)}
+          actions={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setReviewNote(null)} disabled={reviewing}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" onClick={confirmReviewed} disabled={reviewing}>
+                {reviewing ? "Saving…" : "Mark as reviewed"}
+              </button>
+            </>
+          }
+        >
+          <Field label="Note (optional)" htmlFor="review-note">
+            <textarea id="review-note" rows={3} maxLength={1000} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} placeholder="What was checked against the revised quote" />
+          </Field>
+        </Modal>
+      ) : null}
       {removing ? (
         <Modal
           title="Remove approval"

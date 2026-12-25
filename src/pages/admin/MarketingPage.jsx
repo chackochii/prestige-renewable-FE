@@ -7,7 +7,7 @@
 // their value — against what it spent: typed in, or synced from Google Ads.
 // The status tab, platform filter and search live in the URL.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Megaphone } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
@@ -15,6 +15,7 @@ import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
+import Pagination from "@/components/Pagination";
 import StatCard from "@/components/StatCard";
 import Tabs from "@/components/Tabs";
 import { PERMISSIONS } from "@/constants/permissions";
@@ -22,8 +23,10 @@ import CampaignDetailModal from "@/features/marketing/CampaignDetailModal";
 import GoogleAdsPanel from "@/features/marketing/GoogleAdsPanel";
 import { CAMPAIGN_PLATFORMS, STATUS_TABS, campaignStatus, formatRatio, formatRoi, roiTone } from "@/features/marketing/campaignOptions";
 import { formatDate } from "@/helpers/dateTimeHelpers";
+import { PAGE_SIZE } from "@/helpers/pagination";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
+import { usePageParam } from "@/hooks/usePageParam";
 import { useUrlParam, useUrlSearch } from "@/hooks/useUrlParam";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { fetchCampaigns } from "@/slices/marketingSlice";
@@ -44,30 +47,36 @@ export default function MarketingPage() {
   const dispatch = useAppDispatch();
   const { unit, unitId } = useBusinessUnit();
   const { hasPermission } = useAuth();
-  const { items, totals, status, error } = useAppSelector((s) => s.marketing);
+  const { items, total, counts: held, unapproved, totals, status, error } = useAppSelector((s) => s.marketing);
   const [tab, setTab] = useUrlParam("status", "all");
   const [platform, setPlatform] = useUrlParam("platform");
   const { search, setSearch, term } = useUrlSearch();
   const [openId, setOpenId] = useState(null);
+  const activeTab = STATUS_TABS.some((t) => t.key === tab) ? tab : "all";
+  const [page, setPage] = usePageParam(`${activeTab}|${platform}|${term}`);
 
-  // The status tab filters here, so the figures and tab counts stay those of every matching campaign.
+  // The API pages the campaigns for the status tab; the tab counts and the figures above stay those of every
+  // campaign matching the search and platform.
   const load = useCallback(() => {
     if (!unitId) return;
-    dispatch(fetchCampaigns({ businessUnitId: unitId, ...(platform ? { platform } : {}), ...(term ? { search: term } : {}) }));
-  }, [dispatch, unitId, platform, term]);
+    dispatch(
+      fetchCampaigns({
+        businessUnitId: unitId,
+        ...(activeTab !== "all" ? { status: activeTab } : {}),
+        ...(platform ? { platform } : {}),
+        ...(term ? { search: term } : {}),
+        page,
+        pageSize: PAGE_SIZE,
+      }),
+    );
+  }, [dispatch, unitId, activeTab, platform, term, page]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const counts = useMemo(() => {
-    const out = { all: items.length };
-    for (const c of items) out[c.status] = (out[c.status] || 0) + 1;
-    return out;
-  }, [items]);
-  const activeTab = STATUS_TABS.some((t) => t.key === tab) ? tab : "all";
-  const rows = activeTab === "all" ? items : items.filter((c) => c.status === activeTab);
-  const unapproved = items.filter((c) => c.runningUnapproved);
+  const counts = held ?? {};
+  const rows = items;
   const loading = status === "loading";
   const [emptyTitle, emptyBody] = EMPTY[activeTab] || EMPTY.all;
   const filtered = Boolean(term || platform);
@@ -192,6 +201,8 @@ export default function MarketingPage() {
           </div>
         )}
       </div>
+
+      {total ? <Pagination page={page} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} noun="campaigns" loading={loading} /> : null}
 
       {openId ? <CampaignDetailModal campaignId={openId} onClose={() => setOpenId(null)} onChanged={load} /> : null}
     </>

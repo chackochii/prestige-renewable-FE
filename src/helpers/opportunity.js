@@ -7,7 +7,7 @@ export function oppTitle(opp) {
 }
 
 /**
- * The numbers a record is known by: a signed job reads "Job SYD-PRJ-26-0002 · SYD-26-0003" (its
+ * The numbers a record is known by: a signed job reads "Job SYD-J-26-0002 · SYD-26-0003" (its
  * job number, opened when the customer accepted the proposal, then the lead number it started
  * with); a lead just has the lead number. Empty when there is nothing to add to the title.
  */

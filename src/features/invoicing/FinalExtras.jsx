@@ -1,6 +1,7 @@
-// What the final payment is increased by: the job's variations from
-// Construction and any other line, with the crew's extra-materials photos and
-// bills alongside as proof. Nothing is added unless the user ticks or types it.
+// What the final payment is increased by: the job's variations from Construction,
+// the bills uploaded under its extra materials (each one can be ticked onto the
+// invoice at a price typed here) and any other line, with the crew's photos
+// alongside as proof. Nothing is added unless the user ticks or types it.
 
 import { useEffect, useState } from "react";
 import { FileText, Plus, Trash2 } from "lucide-react";
@@ -10,6 +11,7 @@ import Field from "@/components/Field";
 import NumberInput from "@/components/NumberInput";
 import { PhotoThumb } from "@/features/construction/TaskPhotos";
 import StoredFileLink from "@/components/StoredFileLink";
+import { withBillLines } from "@/helpers/billLines";
 import { money, round2, sumAmounts } from "@/helpers/invoicing";
 import { getConstruction } from "@/services/api/constructionApi";
 
@@ -32,6 +34,7 @@ export default function FinalExtras({ jobId, value, onChange, onUncharged, disab
   const [description, setDescription] = useState("");
   const [amount, setAmount] = useState("");
   const [prices, setPrices] = useState({}); // variation id → the figure to charge, when changed here
+  const [billPrices, setBillPrices] = useState({}); // bill id → the figure to charge, when typed here
 
   useEffect(() => {
     let live = true;
@@ -39,7 +42,8 @@ export default function FinalExtras({ jobId, value, onChange, onUncharged, disab
       .then((data) => {
         const record = data?.record ?? {};
         const extra = record.tasks?.extra_materials ?? {};
-        if (live) setSite({ variations: withLineNames((record.variations ?? []).filter((v) => v.status !== "declined")), photos: extra.photos ?? [], bills: extra.bills ?? [] });
+        const variations = withLineNames((record.variations ?? []).filter((v) => v.status !== "declined"));
+        if (live) setSite({ variations, photos: extra.photos ?? [], bills: withBillLines(extra.bills, variations.map((v) => v.description)) });
       })
       .catch((err) => live && setError(err.message));
     return () => {
@@ -54,7 +58,7 @@ export default function FinalExtras({ jobId, value, onChange, onUncharged, disab
   useEffect(() => {
     onUncharged?.(uncharged);
   }, [uncharged, onUncharged]);
-  const manual = value.filter((e) => !site?.variations.some((v) => v.description === e.description));
+  const manual = value.filter((e) => !site?.variations.some((v) => v.description === e.description) && !site?.bills.some((b) => b.line === e.description));
 
   const priceOf = (v) => lineOf(v.description)?.amount ?? prices[v.id] ?? (Number(v.amount) || "");
 
@@ -64,6 +68,16 @@ export default function FinalExtras({ jobId, value, onChange, onUncharged, disab
     setPrices((all) => ({ ...all, [v.id]: next }));
     // A charged line always has a price: clearing the price takes the line off the invoice.
     if (lineOf(v.description)) onChange(Number(next) >= 0.01 ? value.map((e) => (e.description === v.description ? { ...e, amount: round2(next) } : e)) : value.filter((e) => e.description !== v.description));
+  };
+
+  // A bill carries no price of its own: the figure is typed here, and the line it becomes is worded from the bill.
+  const billPriceOf = (b) => lineOf(b.line)?.amount ?? billPrices[b.id] ?? "";
+
+  const toggleBill = (b, on) => onChange(on ? [...value, { description: b.line, amount: round2(billPriceOf(b)) }] : value.filter((e) => e.description !== b.line));
+
+  const repriceBill = (b, next) => {
+    setBillPrices((all) => ({ ...all, [b.id]: next }));
+    if (lineOf(b.line)) onChange(Number(next) >= 0.01 ? value.map((e) => (e.description === b.line ? { ...e, amount: round2(next) } : e)) : value.filter((e) => e.description !== b.line));
   };
 
   const addLine = () => {
@@ -105,28 +119,57 @@ export default function FinalExtras({ jobId, value, onChange, onUncharged, disab
                 </div>
               </div>
               <div className="field" style={{ width: 140, margin: 0 }}>
-                <NumberInput value={price} onChange={(next) => reprice(v, next)} min={0} step="0.01" placeholder="Price ($ inc GST)" disabled={disabled} />
+                <NumberInput value={price} onChange={(next) => reprice(v, next)} min={0} step="0.01" placeholder="$ inc GST" disabled={disabled} aria-label={`Price for ${v.description}`} />
               </div>
             </div>
           );
         })
       )}
 
-      <h4 style={{ margin: "18px 0 8px" }}>Proof from the site</h4>
-      {site && !site.photos.length && !site.bills.length ? <p className="row-meta">The crew has not uploaded any extra-material photos or bills.</p> : null}
+      <h4 style={{ margin: "18px 0 4px" }}>Bills from Construction extra materials</h4>
+      <p className="row-meta" style={{ margin: "0 0 4px" }}>
+        Every bill uploaded under the job&apos;s extra materials is listed here. Tick one to charge it on this invoice, and type what the customer pays (inc GST). Leave it unticked if a variation above already covers it.
+      </p>
+      {!site ? (
+        <p className="row-meta">{error ? "Add the extras by hand below." : "Loading…"}</p>
+      ) : !site.bills.length ? (
+        <p className="row-meta">No bills have been uploaded for this job&apos;s extra materials.</p>
+      ) : (
+        site.bills.map((bill) => {
+          const charged = lineOf(bill.line);
+          const price = billPriceOf(bill);
+          return (
+            <div key={bill.id} style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
+              <input
+                type="checkbox"
+                aria-label={`Charge ${bill.name}`}
+                checked={Boolean(charged)}
+                disabled={disabled || (!charged && !(Number(price) >= 0.01))}
+                onChange={(e) => toggleBill(bill, e.target.checked)}
+              />
+              <div style={{ flex: 1, minWidth: 180 }}>
+                <div className="row-title" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <FileText size={14} /> <StoredFileLink oppId={jobId} file={bill} files={site.bills} />
+                </div>
+                <div className="row-meta">
+                  {bill.source === "crew" ? `From the crew${bill.by ? ` (${bill.by})` : ""}. ` : ""}
+                  {charged ? `On the invoice as "${bill.line}".` : !(Number(price) >= 0.01) ? "Enter a price to charge it." : "Not on the invoice."}
+                </div>
+              </div>
+              <div className="field" style={{ width: 140, margin: 0 }}>
+                <NumberInput value={price} onChange={(next) => repriceBill(bill, next)} min={0} step="0.01" placeholder="$ inc GST" disabled={disabled} aria-label={`Price for ${bill.name}`} />
+              </div>
+            </div>
+          );
+        })
+      )}
+
+      <h4 style={{ margin: "18px 0 8px" }}>Photos of the extra materials</h4>
+      {site && !site.photos.length ? <p className="row-meta">The crew has not uploaded any extra-material photos.</p> : null}
       {site?.photos.length ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
           {site.photos.map((photo) => (
             <PhotoThumb key={photo.id} oppId={jobId} photo={photo} gallery={site.photos} />
-          ))}
-        </div>
-      ) : null}
-      {site?.bills.length ? (
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {site.bills.map((bill) => (
-            <span key={bill.id} className="btn btn-ghost btn-sm" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <FileText size={14} /> <StoredFileLink oppId={jobId} file={bill} files={site.bills} />
-            </span>
           ))}
         </div>
       ) : null}

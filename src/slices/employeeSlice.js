@@ -5,8 +5,9 @@ import * as api from "@/services/api/usersApi";
 import { logout } from "./authSlice";
 
 const initialState = {
-  items: [],
-  total: 0,
+  items: [], // one page of the accounts
+  total: 0, // across every page matching the search
+  activeAdmins: 0, // active administrators in the unit, whatever page is open
   query: null,
   status: "idle",
   error: null,
@@ -38,7 +39,7 @@ export const fetchDirectory = createAsyncThunk(
 
 export const fetchUsers = createAsyncThunk("employee/fetchAll", async (params = {}, { rejectWithValue }) => {
   try {
-    const result = await api.listUsers({ pageSize: 100, ...params });
+    const result = await api.listUsers({ pageSize: 25, ...params });
     return { ...result, query: params };
   } catch (err) {
     return reject(err, rejectWithValue);
@@ -109,6 +110,7 @@ const employeeSlice = createSlice({
         state.status = "succeeded";
         state.items = action.payload.items;
         state.total = action.payload.total;
+        state.activeAdmins = action.payload.activeAdmins ?? 0;
         state.query = action.payload.query;
       })
       .addCase(fetchUsers.rejected, (state, action) => {

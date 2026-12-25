@@ -136,6 +136,9 @@ export default function LeadForm({
   leadFiles = [],
   onUploadLeadFiles,
   uploadingCategory = null,
+  // A lead already on file (the lead page, not New lead). Someone who may not
+  // edit it gets no upload handlers, but still sees and opens what is attached.
+  saved = false,
   // Rendered under its own tab when the panel passes one in.
   requestsPanel = null,
   // Called as the person leaves a tab, so the panel can commit that tab's work.
@@ -312,6 +315,19 @@ export default function LeadForm({
   const doneRoof = !isBlank(form.roofType);
   const donePhase = !isBlank(form.electricalPhase);
   const doneBills = form.energyHasBills || billFiles.length > 0;
+  // An upload box: the picker for whoever may upload; on a saved lead, for
+  // anyone else, the files alone (each opens in the viewer); on a new lead
+  // without a picker for it, a note that uploads come once it is saved.
+  const fileBox = (files, onSelect, uploading) =>
+    onSelect ? (
+      <FileDropzone files={files} onSelect={onSelect} disabled={disabled} uploading={uploading} />
+    ) : saved ? (
+      <FileDropzone files={files} />
+    ) : (
+      <p className="dropzone-empty" style={{ margin: 0 }}>
+        Uploads are available once the lead is saved.
+      </p>
+    );
   const doneFinance = !isBlank(form.financeAssistance);
   const doneSiteRequirements = form.siteRequirementsNone || !isBlank(form.siteSpecificRequirements);
   const doneTimeframe = !isBlank(form.preferredInstallTimeframe);
@@ -512,13 +528,7 @@ export default function LeadForm({
 
           <div style={{ marginTop: 20 }}>
             <Field label="Photos & documents">
-              {onUploadLeadFiles ? (
-                <FileDropzone files={leadFiles} onSelect={onUploadLeadFiles} disabled={disabled} uploading={uploadingCategory === "document"} />
-              ) : (
-                <p className="dropzone-empty" style={{ margin: 0 }}>
-                  Uploads are available once the lead is saved.
-                </p>
-              )}
+              {fileBox(leadFiles, onUploadLeadFiles, uploadingCategory === "document")}
             </Field>
           </div>
 
@@ -956,13 +966,7 @@ export default function LeadForm({
                   />
                   Bills available on file
                 </label>
-                {onUploadBills ? (
-                  <FileDropzone files={billFiles} onSelect={onUploadBills} disabled={disabled} uploading={uploadingBills} />
-                ) : (
-                  <p className="dropzone-empty" style={{ margin: 0 }}>
-                    Upload available once this lead is saved.
-                  </p>
-                )}
+                {fileBox(billFiles, onUploadBills, uploadingBills)}
               </ChecklistRow>
 
               <ChecklistRow done={doneFinance} label="Finance Assistance Required?" required>
@@ -1078,18 +1082,7 @@ export default function LeadForm({
                 <div style={{ marginBottom: 10 }}>
                   {checkbox("sitePhotosOnFile", "Site photos available on file")}
                 </div>
-                {onUploadSitePhotos ? (
-                  <FileDropzone
-                    files={sitePhotos}
-                    onSelect={onUploadSitePhotos}
-                    disabled={disabled}
-                    uploading={uploadingCategory === "photo"}
-                  />
-                ) : (
-                  <p className="dropzone-empty" style={{ margin: 0 }}>
-                    Uploads are available once the lead is saved.
-                  </p>
-                )}
+                {fileBox(sitePhotos, onUploadSitePhotos, uploadingCategory === "photo")}
               </ChecklistRow>
               </>
               ) : null}
@@ -1239,18 +1232,7 @@ export default function LeadForm({
                 <div style={{ marginBottom: 10 }}>
                   {checkbox("drawingsOnFile", "Drawings available on file")}
                 </div>
-                {onUploadDrawings ? (
-                  <FileDropzone
-                    files={drawings}
-                    onSelect={onUploadDrawings}
-                    disabled={disabled}
-                    uploading={uploadingCategory === "sketch"}
-                  />
-                ) : (
-                  <p className="dropzone-empty" style={{ margin: 0 }}>
-                    Uploads are available once the lead is saved.
-                  </p>
-                )}
+                {fileBox(drawings, onUploadDrawings, uploadingCategory === "sketch")}
               </ChecklistRow>
 
               </>

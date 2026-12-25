@@ -8,7 +8,7 @@ import Badge from "@/components/Badge";
 import Modal from "@/components/Modal";
 import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
-import LoadMore from "@/components/LoadMore";
+import Pagination from "@/components/Pagination";
 import Alert from "@/components/Alert";
 import UserFormModal from "@/features/admin/UserFormModal";
 import { PERMISSIONS } from "@/constants/permissions";
@@ -17,49 +17,44 @@ import { useAppDispatch, useAppSelector } from "@/store";
 import { createUser, deleteUser, fetchUsers, updateUser } from "@/slices/employeeSlice";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
-import { useIncrementalList } from "@/hooks/useIncrementalList";
+import { PAGE_SIZE } from "@/helpers/pagination";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useNotifications } from "@/hooks/useNotifications";
+import { usePageParam } from "@/hooks/usePageParam";
 
 export default function UsersPage() {
   const dispatch = useAppDispatch();
   const { user: me, hasPermission, isSuperAdmin } = useAuth();
   const { unit, unitId, units } = useBusinessUnit();
   const roles = useAppSelector((s) => s.roles.roles);
-  const { items, status, error, query } = useAppSelector((s) => s.employee);
+  const { items: rows, total, activeAdmins, status, error, query } = useAppSelector((s) => s.employee);
   const { notify } = useNotifications();
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState(null); // null | "new" | user
   const [deleting, setDeleting] = useState(null);
 
-  const wanted = useMemo(() => ({ businessUnitId: unitId }), [unitId]);
+  // The API searches and pages the accounts: one page is held, and the count of active administrators
+  // (for the keep-one-administrator guard below) comes with it, so no page has to hold everyone.
+  const term = useDebouncedValue(search.trim(), 300);
+  const [page, setPage] = usePageParam(`${unitId}|${term}`);
+  const wanted = useMemo(
+    () => ({ businessUnitId: unitId, ...(term ? { search: term } : {}), page, pageSize: PAGE_SIZE }),
+    [unitId, term, page],
+  );
   const loaded = JSON.stringify(query) === JSON.stringify(wanted);
+  const loading = status === "loading";
 
   useEffect(() => {
     if (!unitId || status === "loading") return;
     if (!loaded) dispatch(fetchUsers(wanted));
   }, [unitId, status, loaded, wanted, dispatch]);
 
-  const matching = useMemo(
-    () =>
-      (loaded ? items : []).filter((u) =>
-        `${u.name} ${u.email} ${u.title || ""}`.toLowerCase().includes(search.toLowerCase()),
-      ),
-    [items, loaded, search],
-  );
-  // Rendered a slice at a time. The whole list is still fetched, because both
-  // the search above and the last-administrator guard below have to see every
-  // account to be correct — a paged fetch would make them quietly wrong.
-  const { shown: rows, loaded: shownCount, total: matchCount, hasMore, showMore } = useIncrementalList(matching, {
-    step: 25,
-    resetKey: search,
-  });
-
   const canCreate = hasPermission(PERMISSIONS.ADMIN_CREATE);
   const canUpdate = hasPermission(PERMISSIONS.ADMIN_UPDATE);
   const canDelete = hasPermission(PERMISSIONS.ADMIN_DELETE);
   // Every row keeps an actions column while the viewer may edit or delete anyone.
   const showActions = canUpdate || canDelete;
-  const adminCount = items.filter((u) => u.roles?.includes(SUPER_ROLE_CODE) && u.status === "active").length;
+  const adminCount = activeAdmins;
 
   const save = async (payload, password) => {
     if (editing === "new") {
@@ -69,12 +64,14 @@ export default function UsersPage() {
       await dispatch(updateUser({ id: editing.id, body: payload, password })).unwrap();
       notify("User updated");
     }
+    dispatch(fetchUsers(wanted)); // the person may belong on another page now
   };
 
   const remove = async () => {
     try {
       await dispatch(deleteUser(deleting.id)).unwrap();
       notify(`${deleting.name} removed`, "info");
+      dispatch(fetchUsers(wanted));
     } catch (err) {
       notify(typeof err === "string" ? err : err?.message, "danger");
     } finally {
@@ -114,10 +111,10 @@ export default function UsersPage() {
       ) : null}
 
       <div className="card card-pad">
-        {status === "loading" && !loaded ? (
+        {loading && !rows.length ? (
           <LoadingState label="Loading users…" />
         ) : rows.length === 0 ? (
-          <EmptyState title="No users found" body={items.length ? "Nobody matches that search." : "Add the first person to this business unit."} />
+          <EmptyState title="No users found" body={term ? "Nobody matches that search." : "Add the first person to this business unit."} />
         ) : (
           rows.map((u) => {
             const isMe = u.id === me.id;
@@ -174,13 +171,7 @@ export default function UsersPage() {
             );
           })
         )}
-        <LoadMore
-          loaded={shownCount}
-          total={matchCount}
-          hasMore={hasMore}
-          onMore={showMore}
-          noun={search ? "matching accounts" : "accounts"}
-        />
+        <Pagination page={page} total={total} pageSize={PAGE_SIZE} onPageChange={setPage} noun={term ? "matching accounts" : "accounts"} loading={loading} />
       </div>
 
       {editing ? (

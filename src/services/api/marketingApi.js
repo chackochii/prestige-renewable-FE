@@ -5,7 +5,11 @@
 
 import { apiClient, unwrap, unwrapList } from "./client";
 
-/** params: { businessUnitId, status?, platform?, search? } → { items, counts, totals } */
+/**
+ * params: { businessUnitId, status?, platform?, search?, page?, pageSize? }
+ *   → { items: one page, total, page, pageSize, counts, unapproved, totals }
+ * (counts and totals cover every campaign matching the search and platform; total, the status tab)
+ */
 export async function listCampaigns(params) {
   return unwrapList(await apiClient.get("/marketing/campaigns", { params }));
 }

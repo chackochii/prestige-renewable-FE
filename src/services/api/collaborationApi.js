@@ -13,7 +13,9 @@ import { apiClient, unwrap, unwrapList } from "./client";
 
 /**
  * params: { businessUnitId (required), scope: "assigned" | "raised" | "all",
- *           kind?, department?, status?, opportunityId?, overdue?, page?, pageSize? }
+ *           kind?, department?, status?, open? (1 = not yet closed), opportunityId?, overdue?,
+ *           sort? ("attention": overdue first, then the most important), counts? (1 = add
+ *           { open, overdue } across the scope), page?, pageSize? }
  *
  * "assigned" is the My Assigned Requests list; "raised" is the Waiting For
  * list. "all" must still be scoped server-side to what the caller may see.

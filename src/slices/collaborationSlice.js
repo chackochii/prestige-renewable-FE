@@ -3,6 +3,8 @@
 // Three lists, kept apart because they answer different questions:
 //   assigned — what this person has to act on (My Assigned Requests)
 //   raised   — what this person is waiting on (Waiting For)
+// Both hold one page (the API pages them: newest or most pressing first), with the
+// number of requests across every page and, on request, how many are open and overdue.
 //   byOpp    — everything on the job currently open, for its stage panels
 // plus the one request open in a detail view, with its history.
 
@@ -12,11 +14,15 @@ import { logout } from "./authSlice";
 
 const initialState = {
   assigned: [],
+  assignedTotal: 0,
   assignedStatus: "idle",
   assignedError: null,
   raised: [],
+  raisedTotal: 0,
   raisedStatus: "idle",
   raisedError: null,
+  // How many requests are open / overdue in each scope, whatever page or filter is showing (the stat cards).
+  counts: { assigned: null, raised: null },
   oppId: null,
   byOpp: [],
   byOppStatus: "idle",
@@ -41,7 +47,7 @@ export const fetchAssignedRequests = createAsyncThunk(
   async (params, { rejectWithValue }) => {
     try {
       const result = await api.listRequests({ scope: "assigned", pageSize: 200, ...params });
-      return result.items;
+      return { items: result.items, total: result.total };
     } catch (err) {
       return reject(err, rejectWithValue);
     }
@@ -53,12 +59,24 @@ export const fetchRaisedRequests = createAsyncThunk(
   async (params, { rejectWithValue }) => {
     try {
       const result = await api.listRequests({ scope: "raised", pageSize: 200, ...params });
-      return result.items;
+      return { items: result.items, total: result.total };
     } catch (err) {
       return reject(err, rejectWithValue);
     }
   },
 );
+
+/** How many requests are open, and how many of those overdue, in each scope of the unit — counted by the API. */
+export const fetchRequestCounts = createAsyncThunk("collaboration/fetchCounts", async (businessUnitId, { rejectWithValue }) => {
+  try {
+    const [assigned, raised] = await Promise.all(
+      ["assigned", "raised"].map((scope) => api.listRequests({ scope, businessUnitId, counts: 1, pageSize: 1 })),
+    );
+    return { assigned: assigned.counts ?? null, raised: raised.counts ?? null };
+  } catch (err) {
+    return reject(err, rejectWithValue);
+  }
+});
 
 export const fetchOpportunityRequests = createAsyncThunk(
   "collaboration/fetchForOpportunity",
@@ -230,7 +248,8 @@ const collaborationSlice = createSlice({
       })
       .addCase(fetchAssignedRequests.fulfilled, (state, action) => {
         state.assignedStatus = "succeeded";
-        state.assigned = action.payload || [];
+        state.assigned = action.payload?.items ?? [];
+        state.assignedTotal = action.payload?.total ?? 0;
       })
       .addCase(fetchAssignedRequests.rejected, (state, action) => {
         state.assignedStatus = "failed";
@@ -242,11 +261,15 @@ const collaborationSlice = createSlice({
       })
       .addCase(fetchRaisedRequests.fulfilled, (state, action) => {
         state.raisedStatus = "succeeded";
-        state.raised = action.payload || [];
+        state.raised = action.payload?.items ?? [];
+        state.raisedTotal = action.payload?.total ?? 0;
       })
       .addCase(fetchRaisedRequests.rejected, (state, action) => {
         state.raisedStatus = "failed";
         state.raisedError = action.payload;
+      })
+      .addCase(fetchRequestCounts.fulfilled, (state, action) => {
+        state.counts = action.payload;
       })
       .addCase(fetchOpportunityRequests.pending, (state, action) => {
         // Another job: its requests, not the last job's, from the start.

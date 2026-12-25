@@ -2,7 +2,7 @@
 // Referrals: the people clients name on their feedback form (and which client named them),
 // then the external introducers and the opportunities they own.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Users } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
@@ -17,12 +17,11 @@ import { oppTitle } from "@/helpers/opportunity";
 import { commissionTiersFor } from "@/features/leads/leadSourceOptions";
 import ClientReferralsCard from "@/features/referrals/ClientReferralsCard";
 import { formatCurrency, formatPercent } from "@/utils/formatCurrency";
-import { useAppDispatch, useAppSelector } from "@/store";
-import { fetchReferrers } from "@/slices/referralsSlice";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
 import { usePageParam } from "@/hooks/usePageParam";
+import { usePagedList } from "@/hooks/usePagedList";
 import { listOpportunities } from "@/services/api/leadsApi";
-import { getErrorMessage } from "@/services/api/client";
+import { listReferrerNetwork } from "@/services/api/referrersApi";
 
 function commissionFor(opp, tiers) {
   const tier = tiers.find((t) => t.key === opp.involvementTier) || tiers[0];
@@ -30,42 +29,29 @@ function commissionFor(opp, tiers) {
   return { tier, basis, amount: Math.round(basis * Number(tier?.rate || 0) * 100) / 100 };
 }
 
-/** Every referred record of the unit, so the commission totals cover all of them. */
-function useReferred(unitId) {
-  const [state, setState] = useState({ unitId: null, items: [], error: "" });
-  useEffect(() => {
-    if (!unitId) return undefined;
-    let alive = true;
-    const loadAll = async () => {
-      const items = [];
-      for (let page = 1; ; page += 1) {
-        const r = await listOpportunities({ businessUnitId: unitId, referred: 1, page, pageSize: 200 });
-        items.push(...r.items);
-        if (!alive || !r.items.length || items.length >= r.total) return items;
-      }
-    };
-    loadAll()
-      .then((items) => alive && setState({ unitId, items, error: "" }))
-      .catch((err) => alive && setState({ unitId, items: [], error: getErrorMessage(err, "Could not load the referred leads.") }));
-    return () => {
-      alive = false;
-    };
-  }, [unitId]);
-  const ready = state.unitId === unitId;
-  return { items: ready ? state.items : [], error: ready ? state.error : "", ready };
+/** What a referrer has brought in, worked out from the API's count per involvement tier (so no lead list is held). */
+function introducedTotal(introduced, tiers) {
+  const commission = (byTier) =>
+    byTier.reduce((sum, t) => {
+      const tier = tiers.find((x) => x.key === t.tier) || tiers[0];
+      return sum + Math.round(Number(t.acceptedValue) * Number(tier?.rate || 0) * 100) / 100;
+    }, 0);
+  return { leads: introduced?.leads ?? 0, commission: commission(introduced?.byTier ?? []) };
 }
 
 export default function ReferralsPage() {
-  const dispatch = useAppDispatch();
   const { unit, unitId } = useBusinessUnit();
-  const { items: referrers, status, error } = useAppSelector((s) => s.referrals);
-  const { items: introduced, error: referredError, ready } = useReferred(unitId);
-  const [page, setPage] = usePageParam(String(unitId ?? ""));
   const tiers = commissionTiersFor(unit);
+  const [networkPage, setNetworkPage] = useState(1);
+  const [page, setPage] = usePageParam(String(unitId ?? ""));
 
-  useEffect(() => {
-    dispatch(fetchReferrers({ status: "all" }));
-  }, [dispatch]);
+  // Both lists are paged by the API: only the rows on screen are held.
+  const network = usePagedList(listReferrerNetwork, unitId ? { businessUnitId: unitId, status: "all", page: networkPage, pageSize: PAGE_SIZE } : null);
+  const introduced = usePagedList(listOpportunities, unitId ? { businessUnitId: unitId, referred: 1, page, pageSize: PAGE_SIZE } : null);
+  const referrers = network.items;
+  // A page of leads can name referrers who are on another page of the network: ask for just those names.
+  const unnamed = [...new Set(introduced.items.map((o) => o.referrerId).filter((id) => id && !referrers.some((r) => r.id === id)))];
+  const others = usePagedList(listReferrerNetwork, unitId && unnamed.length ? { businessUnitId: unitId, status: "all", ids: unnamed.join(","), pageSize: 100 } : null);
 
   return (
     <>
@@ -74,13 +60,13 @@ export default function ReferralsPage() {
         description="People our clients refer to us, then the external introducers and the leads they own. Commission is calculated on accepted contract value by involvement tier."
       />
 
-      {error ? <Alert tone="danger">{error}</Alert> : null}
-      {referredError ? <Alert tone="danger">{referredError}</Alert> : null}
+      {network.error ? <Alert tone="danger">{network.error}</Alert> : null}
+      {introduced.error ? <Alert tone="danger">{introduced.error}</Alert> : null}
 
       <ClientReferralsCard unitId={unitId} timeZone={unit?.timezone} />
 
       <Card title="Referrer network" icon={<Users size={16} />} style={{ marginTop: 20 }}>
-        {status === "loading" && referrers.length === 0 ? (
+        {!network.ready && referrers.length === 0 ? (
           <LoadingState label="Loading referrers…" />
         ) : referrers.length === 0 ? (
           <EmptyState
@@ -90,8 +76,7 @@ export default function ReferralsPage() {
           />
         ) : (
           referrers.map((r) => {
-            const theirs = introduced.filter((o) => o.referrerId === r.id);
-            const total = theirs.reduce((s, o) => s + commissionFor(o, tiers).amount, 0);
+            const brought = introducedTotal(r.introduced, tiers);
             return (
               <div key={r.id} className="list-row">
                 <div>
@@ -101,27 +86,28 @@ export default function ReferralsPage() {
                 <div style={{ textAlign: "right" }}>
                   <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center" }}>
                     <span>
-                      {theirs.length} lead{theirs.length === 1 ? "" : "s"}
+                      {brought.leads} lead{brought.leads === 1 ? "" : "s"}
                     </span>
                     <Badge tone={r.status === "active" ? "success" : "neutral"}>{r.status}</Badge>
                   </div>
-                  <div className="row-meta">{formatCurrency(total)} calculated</div>
+                  <div className="row-meta">{formatCurrency(brought.commission)} calculated</div>
                 </div>
               </div>
             );
           })
         )}
+        {network.total > PAGE_SIZE ? <Pagination page={networkPage} total={network.total} pageSize={PAGE_SIZE} onPageChange={setNetworkPage} noun="referrers" loading={network.loading} /> : null}
       </Card>
 
       <div className="card card-pad" style={{ marginTop: 20 }}>
         <h2>Introduced opportunities</h2>
         <p className="sub">Tier rates: {tiers.map((t) => `${t.label} ${formatPercent(Number(t.rate) * 100, 1)}`).join(" · ")}</p>
-        {!ready ? (
+        {!introduced.ready && introduced.items.length === 0 ? (
           <LoadingState label="Loading opportunities…" />
-        ) : introduced.length === 0 ? (
+        ) : introduced.items.length === 0 ? (
           <EmptyState title="No introduced opportunities yet" body="They'll appear here once a lead is logged with a referrer source." />
         ) : (
-          <div className="table-wrap">
+          <div className={`table-wrap${introduced.loading ? " is-refreshing" : ""}`}>
             <table className="table stack">
               <thead>
                 <tr>
@@ -133,8 +119,9 @@ export default function ReferralsPage() {
                 </tr>
               </thead>
               <tbody>
-                {introduced.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((o) => {
-                  const r = referrers.find((x) => x.id === o.referrerId);
+                {introduced.items.map((o) => {
+                  // The referrer card shows one page of referrers, so a row's referrer is named by the lead itself.
+                  const r = referrers.find((x) => x.id === o.referrerId) || others.items.find((x) => x.id === o.referrerId);
                   const c = commissionFor(o, tiers);
                   return (
                     <tr key={o.id}>
@@ -144,7 +131,7 @@ export default function ReferralsPage() {
                           <div className="row-meta">{o.number}</div>
                         </Link>
                       </td>
-                      <td data-label="Referrer">{r?.organisation || "-"}</td>
+                      <td data-label="Referrer">{r?.organisation || o.referrerName || "-"}</td>
                       <td data-label="Tier">{c.tier?.label || "-"}</td>
                       <td data-label="Accepted value (ex GST)">{formatCurrency(o.acceptedValue)}</td>
                       <td data-label="Commission">{c.basis ? formatCurrency(c.amount) : "-"}</td>
@@ -155,7 +142,7 @@ export default function ReferralsPage() {
             </table>
           </div>
         )}
-        <Pagination page={page} total={introduced.length} pageSize={PAGE_SIZE} onPageChange={setPage} noun="leads" loading={!ready} />
+        <Pagination page={page} total={introduced.total} pageSize={PAGE_SIZE} onPageChange={setPage} noun="leads" loading={introduced.loading} />
       </div>
     </>
   );

@@ -61,7 +61,7 @@ export default function HomePage() {
 
   // What this person is waiting on from other teams (see the Waiting For card).
   useEffect(() => {
-    if (unitId) dispatch(fetchRaisedRequests({ businessUnitId: unitId }));
+    if (unitId) dispatch(fetchRaisedRequests({ businessUnitId: unitId, open: 1, sort: "attention" }));
   }, [unitId, dispatch]);
 
   const data = useMemo(() => {

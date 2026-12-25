@@ -141,6 +141,9 @@ export default function EnergyProposalsPanel({ opp, canEdit }) {
             The commercial proposal PDF in the Prestige template — bills, system, price and incentives, payment options, savings and payback.
             {options?.skill ? ` Drafted to the "${options.skill.name}" skill (version ${options.skill.version}).` : ""}
           </p>
+          <p className="row-meta" style={{ maxWidth: "72ch", marginTop: 4 }}>
+            How it is used: the estimator drafts it from the customer&apos;s bills and marks it final, which saves it as the job&apos;s next quote version. Send to proposal then hands it to sales, who send this PDF to the customer. A job priced in the quote builder can skip this tab.
+          </p>
         </div>
         {canEdit && !composer ? (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

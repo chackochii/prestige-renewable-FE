@@ -1,6 +1,6 @@
 // New lead capture.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Clock, MessageSquarePlus, Save, X } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
@@ -24,6 +24,7 @@ import { useUnitUsers } from "@/hooks/useUnitUsers";
 import { useNotifications } from "@/hooks/useNotifications";
 import { formatDate, todayIso } from "@/helpers/dateTimeHelpers";
 import { isBlank } from "@/utils/validators";
+import { viewKind } from "@/helpers/imageFile";
 
 export default function NewLeadPage() {
   const dispatch = useAppDispatch();
@@ -39,6 +40,20 @@ export default function NewLeadPage() {
   const [saving, setSaving] = useState(false);
   const [billFiles, setBillFiles] = useState([]);
   const [leadFiles, setLeadFiles] = useState([]);
+  // Picked pictures and PDFs open in the file viewer before the lead is saved:
+  // each gets a local preview address, made when it is picked and freed when
+  // the page closes.
+  const previews = useRef(new Map());
+  useEffect(() => {
+    const made = previews.current;
+    return () => made.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+  const withPreviews = (files) =>
+    files.forEach((f) => {
+      if (!previews.current.has(f) && viewKind({ mime: f.type, filename: f.name })) previews.current.set(f, URL.createObjectURL(f));
+    });
+  const pickedList = (files, prefix) =>
+    files.map((f, i) => ({ id: `${prefix}-${i}`, filename: f.name, mime: f.type, url: previews.current.get(f), pending: true }));
   // No job-history box on capture any more: "Initial Requirements & Comments" carries that.
   const historyNotes = [];
 
@@ -56,8 +71,14 @@ export default function NewLeadPage() {
     });
   };
 
-  const addBills = (files) => setBillFiles((prev) => [...prev, ...files]);
-  const addLeadFiles = (files) => setLeadFiles((prev) => [...prev, ...files]);
+  const addBills = (files) => {
+    withPreviews(files);
+    setBillFiles((prev) => [...prev, ...files]);
+  };
+  const addLeadFiles = (files) => {
+    withPreviews(files);
+    setLeadFiles((prev) => [...prev, ...files]);
+  };
 
 
   const submit = async (e) => {
@@ -189,9 +210,9 @@ export default function NewLeadPage() {
           referrers={referrers}
           unit={unit}
           minDate={todayIso(unit?.timezone)}
-          billFiles={billFiles.map((f, i) => ({ id: `bill-${i}`, filename: f.name }))}
+          billFiles={pickedList(billFiles, "bill")}
           onUploadBills={addBills}
-          leadFiles={leadFiles.map((f, i) => ({ id: `doc-${i}`, filename: f.name }))}
+          leadFiles={pickedList(leadFiles, "doc")}
           onUploadLeadFiles={addLeadFiles}
         />
 

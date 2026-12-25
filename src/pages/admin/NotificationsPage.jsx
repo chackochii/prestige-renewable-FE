@@ -10,6 +10,7 @@ import PageHeader from "@/components/PageHeader";
 import Badge from "@/components/Badge";
 import EmptyState from "@/components/EmptyState";
 import LoadingState from "@/components/LoadingState";
+import Pagination from "@/components/Pagination";
 import Alert from "@/components/Alert";
 import { eventLabel, priorityMeta, PRIORITIES } from "@/constants/notifications";
 import { timeAgo } from "@/helpers/dateTimeHelpers";
@@ -21,11 +22,15 @@ import {
   markNotificationRead,
 } from "@/slices/inboxSlice";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
+import { usePageParam } from "@/hooks/usePageParam";
 import { useNotifications } from "@/hooks/useNotifications";
 import RequestDetail from "@/features/collaboration/RequestDetail";
 import { fetchOpportunityRequests, fetchRequest } from "@/slices/collaborationSlice";
 import { isAssignee, isRequester, statusMeta } from "@/constants/collaboration";
 import { useAuth } from "@/hooks/useAuth";
+
+/** Notices on a page of the inbox. */
+const NOTICES_PER_PAGE = 25;
 
 export default function NotificationsPage() {
   const dispatch = useAppDispatch();
@@ -33,14 +38,16 @@ export default function NotificationsPage() {
   const { unit } = useBusinessUnit();
   const { error: notifyError } = useNotifications();
   const { user } = useAuth();
-  const { items, unread, status, error, events } = useAppSelector((s) => s.inbox);
+  const { items, total, unread, status, error, events } = useAppSelector((s) => s.inbox);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [priority, setPriority] = useState("");
   const [openRequest, setOpenRequest] = useState(null);
 
+  // The API pages the inbox; older notices are a page away rather than out of reach.
+  const [page, setPage] = usePageParam(`${unreadOnly}|${priority}`);
   const query = useMemo(
-    () => ({ ...(unreadOnly ? { unread: 1 } : {}), ...(priority ? { priority } : {}) }),
-    [unreadOnly, priority],
+    () => ({ ...(unreadOnly ? { unread: 1 } : {}), ...(priority ? { priority } : {}), page, pageSize: NOTICES_PER_PAGE }),
+    [unreadOnly, priority, page],
   );
 
   useEffect(() => {
@@ -200,6 +207,8 @@ export default function NotificationsPage() {
           })
         )}
       </div>
+
+      {total ? <Pagination page={page} total={total} pageSize={NOTICES_PER_PAGE} onPageChange={setPage} noun="notices" loading={status === "loading"} /> : null}
 
       {openRequest ? (
         <RequestDetail request={openRequest} timeZone={unit?.timezone} onClose={() => setOpenRequest(null)} />

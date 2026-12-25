@@ -2,8 +2,11 @@
 // stages; every invoice raised and what has been paid on it; and the receipts
 // customers have sent in, waiting to be checked. A job opens its schedule here
 // (?job=). Payments come from prestige-be (/customer-payments, invoicingSlice).
+//
+// Every tab reads one page at a time: the API filters, searches, counts and
+// pages the jobs and invoices, and works out the stat cards over all of them.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CircleDollarSign, FileCheck2, ReceiptText, Search, TriangleAlert, Wallet } from "lucide-react";
 import Alert from "@/components/Alert";
@@ -22,17 +25,18 @@ import InvoiceButtons from "@/features/invoicing/InvoiceButtons";
 import JobSchedule from "@/features/invoicing/JobSchedule";
 import ReceiptModal from "@/features/invoicing/ReceiptModal";
 import { formatDate } from "@/helpers/dateTimeHelpers";
-import { STATUS_META, baseAmountOf, money, round2, totalsOf } from "@/helpers/invoicing";
+import { STATUS_META, baseAmountOf, money, round2 } from "@/helpers/invoicing";
 import { oppTitle } from "@/helpers/opportunity";
 import { PAGE_SIZE } from "@/helpers/pagination";
 import { useAuth } from "@/hooks/useAuth";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
-import { changeInvoice, fetchInvoicing, refreshPayments } from "@/slices/invoicingSlice";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { usePageParam } from "@/hooks/usePageParam";
+import { changeInvoice, fetchInvoicingView, fetchSummary } from "@/slices/invoicingSlice";
 import { useAppDispatch, useAppSelector } from "@/store";
 import { contractIncGstOf } from "@/helpers/invoiceContract";
 
-const pageOf = (rows, page) => rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-const matches = (term, ...values) => !term || values.some((v) => String(v || "").toLowerCase().includes(term));
+const NO_TOTALS = { owedEx: 0, gst: 0, owedInc: 0, received: 0, balance: 0, overdue: 0, overdueCount: 0 };
 
 /** Where a job's billing stands, for its row. */
 function progressOf(job, payments) {
@@ -53,11 +57,10 @@ export default function InvoicingPage() {
   const dispatch = useAppDispatch();
   const { unit, unitId } = useBusinessUnit();
   const { user, hasPermission } = useAuth();
-  const { payments, jobs, status, error: loadError } = useAppSelector((state) => state.invoicing);
+  const { summary, views } = useAppSelector((state) => state.invoicing);
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("");
-  const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState(null); // { type: "email" | "receipt" | "cancel", paymentId }
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -65,14 +68,42 @@ export default function InvoicingPage() {
   const canCreate = hasPermission(PERMISSIONS.INVOICING_CREATE);
   const canUpdate = hasPermission(PERMISSIONS.INVOICING_UPDATE);
 
+  const tab = params.get("tab") || "jobs";
+  const jobId = params.get("job");
+  // What is on screen: one job's schedule, or one tab's list.
+  const view = jobId ? "job" : tab === "jobs" || tab === "invoices" ? tab : "receipts";
+  const term = useDebouncedValue(search.trim(), 300);
+  const status = view === "invoices" && filter ? filter : undefined;
+  const [page, setPage] = usePageParam(`${view}|${term}|${status ?? ""}`);
+
+  // The request for this view, in the same key order the slice stores it by.
+  const request = useMemo(
+    () => (unitId ? { view, unitId: Number(unitId), page: view === "job" ? 1 : page, search: view === "jobs" || view === "invoices" ? term || undefined : undefined, status, jobId: jobId ? Number(jobId) : undefined } : null),
+    [unitId, view, page, term, status, jobId],
+  );
+  const requestKey = JSON.stringify(request);
+  const held = views[view];
+  const loading = held.status === "loading";
+  // The rows held answer this very request (not an earlier page, search or unit).
+  const current = held.key === requestKey;
+
   useEffect(() => {
-    if (unitId) dispatch(fetchInvoicing(Number(unitId)));
+    if (request) dispatch(fetchInvoicingView(request));
+    // requestKey stands for `request`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey, dispatch]);
+  useEffect(() => {
+    if (unitId) dispatch(fetchSummary(Number(unitId)));
   }, [dispatch, unitId]);
 
   // Customers answer from their own devices: look again on coming back to the page, and twice a minute while it is open.
   const refresh = useCallback(() => {
-    if (unitId && !document.hidden) dispatch(refreshPayments(Number(unitId)));
-  }, [dispatch, unitId]);
+    if (!unitId || document.hidden) return;
+    dispatch(fetchSummary(Number(unitId)));
+    if (request) dispatch(fetchInvoicingView({ ...request, silent: true }));
+    // requestKey stands for `request`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dispatch, unitId, requestKey]);
   useEffect(() => {
     window.addEventListener("focus", refresh);
     const timer = setInterval(refresh, 30000);
@@ -82,14 +113,13 @@ export default function InvoicingPage() {
     };
   }, [refresh]);
 
-  const tab = params.get("tab") || "jobs";
-  const job = jobs.find((j) => String(j.id) === params.get("job"));
-  const jobOf = (payment) => jobs.find((j) => j.id === payment.job.id);
-  const term = search.trim().toLowerCase();
+  const job = views.job.job;
+  const allJobs = [views.job.job, ...views.invoices.jobs, ...views.jobs.jobs].filter(Boolean);
+  const jobOf = (payment) => allJobs.find((j) => j.id === payment.job.id);
+  const findPayment = (id) => Object.values(views).flatMap((v) => v.payments).find((p) => p.id === id);
 
   const goTo = (next) => {
     setParams(next);
-    setPage(1);
     setError("");
     setNotice("");
   };
@@ -97,25 +127,24 @@ export default function InvoicingPage() {
     setError("");
     setDialog({ type, paymentId: payment.id });
   };
-  const dialogPayment = dialog ? payments.find((p) => p.id === dialog.paymentId) : null;
+  const dialogPayment = dialog ? findPayment(dialog.paymentId) : null;
   const closeDialog = () => setDialog(null);
 
   const cancelInvoice = async () => {
     try {
       await dispatch(changeInvoice({ id: dialogPayment.id, body: { status: "cancelled" } })).unwrap();
       setNotice(`${dialogPayment.invoiceNumber || "The invoice"} cancelled.`);
+      refresh();
     } catch (err) {
       setError(typeof err === "string" ? err : err.message);
     }
     closeDialog();
   };
 
-  const receipts = payments.filter((p) => p.submission?.status === "waiting" && p.status !== "cancelled");
-  const totals = totalsOf(payments);
-  const jobRows = jobs.filter((j) => matches(term, j.number, oppTitle(j), j.siteSuburb));
-  const invoiceRows = payments
-    .filter((p) => (!filter || p.status === filter) && matches(term, p.invoiceNumber, p.job.number, p.job.customer, p.description))
-    .sort((a, b) => b.id - a.id);
+  const totals = summary?.totals ?? NO_TOTALS;
+  const receipts = views.receipts.payments.filter((p) => p.submission?.status === "waiting" && p.status !== "cancelled");
+  const jobRows = views.jobs.jobs;
+  const invoiceRows = views.invoices.payments;
 
   const toolbar = (extra) => (
     <div className="table-toolbar">
@@ -126,10 +155,7 @@ export default function InvoicingPage() {
           style={{ paddingLeft: 30, maxWidth: "none" }}
           placeholder="Search job, customer, invoice"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
         />
       </div>
       {extra}
@@ -137,14 +163,29 @@ export default function InvoicingPage() {
   );
 
   let content;
-  if (status === "loading" && !jobs.length && !payments.length) content = <LoadingState label="Loading invoicing…" />;
+  if (jobId && !current) content = <LoadingState label="Loading invoicing…" />;
+  else if (jobId && !job)
+    content = (
+      <Card title="Job not found" icon={<ReceiptText size={16} />}>
+        <EmptyState
+          icon={<ReceiptText size={26} strokeWidth={1.5} />}
+          title="This job cannot be invoiced"
+          body="It is not accepted yet, it was lost, or it has no accepted value."
+          action={
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => goTo({})}>
+              Back to invoicing
+            </button>
+          }
+        />
+      </Card>
+    );
   else if (job)
     content = (
       <JobSchedule
         key={job.id}
         job={job}
         unit={unit}
-        payments={payments}
+        payments={views.job.payments}
         canCreate={canCreate}
         canUpdate={canUpdate}
         onAction={openDialog}
@@ -157,27 +198,29 @@ export default function InvoicingPage() {
     content = (
       <>
         <div className="stats">
-          <StatCard label="Invoiced" value={money(totals.owed)} icon={<ReceiptText size={14} />} hint="Including GST" />
+          <StatCard label="Invoiced" value={money(totals.owedInc)} icon={<ReceiptText size={14} />} hint="Including GST" />
           <StatCard label="Received" value={money(totals.received)} icon={<Wallet size={14} />} hint="Payments approved" />
           <StatCard label="Outstanding" value={money(totals.balance)} icon={<CircleDollarSign size={14} />} hint="Still owed by customers" />
           <StatCard label="Overdue" value={money(totals.overdue)} icon={<TriangleAlert size={14} />} hint={`${totals.overdueCount} invoice${totals.overdueCount === 1 ? "" : "s"} past due`} />
-          <StatCard label="Receipts to check" value={receipts.length} icon={<FileCheck2 size={14} />} hint="Sent in by customers" onClick={() => goTo({ tab: "receipts" })} />
+          <StatCard label="Receipts to check" value={summary?.receiptsWaiting ?? 0} icon={<FileCheck2 size={14} />} hint="Sent in by customers" onClick={() => goTo({ tab: "receipts" })} />
         </div>
 
         <Tabs
           value={tab}
           onChange={(key) => goTo({ tab: key })}
           items={[
-            { key: "jobs", label: "Accepted jobs", count: jobs.length },
-            { key: "invoices", label: "Invoices", count: payments.length },
-            { key: "receipts", label: "Receipts to check", count: receipts.length },
+            { key: "jobs", label: "Accepted jobs", count: summary?.jobs ?? 0 },
+            { key: "invoices", label: "Invoices", count: summary?.invoices ?? 0 },
+            { key: "receipts", label: "Receipts to check", count: summary?.receiptsWaiting ?? 0 },
           ]}
         />
 
         {tab === "jobs" ? (
           <Card title="Accepted jobs" icon={<ReceiptText size={16} />}>
             {toolbar()}
-            {!jobRows.length ? (
+            {!current && !jobRows.length ? (
+              <LoadingState label="Loading jobs…" />
+            ) : !jobRows.length ? (
               <EmptyState
                 icon={<ReceiptText size={26} strokeWidth={1.5} />}
                 title={term ? "Nothing matches" : "No accepted jobs yet"}
@@ -185,7 +228,7 @@ export default function InvoicingPage() {
               />
             ) : (
               <>
-                <div className="table-wrap">
+                <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
                   <table className="table clickable stack">
                     <thead>
                       <tr>
@@ -198,8 +241,8 @@ export default function InvoicingPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {pageOf(jobRows, page).map((j) => {
-                        const p = progressOf(j, payments);
+                      {jobRows.map((j) => {
+                        const p = progressOf(j, views.jobs.payments);
                         return (
                           <tr key={j.id} tabIndex={0} onClick={() => goTo({ job: String(j.id) })} onKeyDown={(e) => e.key === "Enter" && goTo({ job: String(j.id) })}>
                             <td>{j.number}</td>
@@ -216,7 +259,7 @@ export default function InvoicingPage() {
                     </tbody>
                   </table>
                 </div>
-                <Pagination page={page} total={jobRows.length} pageSize={PAGE_SIZE} onPageChange={setPage} noun="jobs" />
+                <Pagination page={page} total={views.jobs.total} pageSize={PAGE_SIZE} onPageChange={setPage} noun="jobs" loading={loading} />
               </>
             )}
           </Card>
@@ -227,10 +270,7 @@ export default function InvoicingPage() {
                 <select
                   aria-label="Status"
                   value={filter}
-                  onChange={(e) => {
-                    setFilter(e.target.value);
-                    setPage(1);
-                  }}
+                  onChange={(e) => setFilter(e.target.value)}
                 >
                   <option value="">All statuses</option>
                   {Object.entries(STATUS_META)
@@ -243,11 +283,13 @@ export default function InvoicingPage() {
                 </select>
               </div>,
             )}
-            {!invoiceRows.length ? (
+            {!current && !invoiceRows.length ? (
+              <LoadingState label="Loading invoices…" />
+            ) : !invoiceRows.length ? (
               <EmptyState icon={<Wallet size={26} strokeWidth={1.5} />} title={term || filter ? "Nothing matches" : "No invoices yet"} body={term || filter ? "Try another search or status." : "Open an accepted job and raise its first stage."} />
             ) : (
               <>
-                <div className="table-wrap">
+                <div className={`table-wrap${loading ? " is-refreshing" : ""}`}>
                   <table className="table stack">
                     <thead>
                       <tr>
@@ -261,7 +303,7 @@ export default function InvoicingPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {pageOf(invoiceRows, page).map((p) => (
+                      {invoiceRows.map((p) => (
                         <tr key={p.id}>
                           <td>
                             <button type="button" className="btn btn-ghost btn-sm" onClick={() => goTo({ job: String(p.job.id) })} disabled={!jobOf(p)}>
@@ -288,13 +330,15 @@ export default function InvoicingPage() {
                     </tbody>
                   </table>
                 </div>
-                <Pagination page={page} total={invoiceRows.length} pageSize={PAGE_SIZE} onPageChange={setPage} noun="invoices" />
+                <Pagination page={page} total={views.invoices.total} pageSize={PAGE_SIZE} onPageChange={setPage} noun="invoices" loading={loading} />
               </>
             )}
           </Card>
         ) : (
           <Card title="Receipts to check" icon={<FileCheck2 size={16} />}>
-            {!receipts.length ? (
+            {!current && !receipts.length ? (
+              <LoadingState label="Loading receipts…" />
+            ) : !receipts.length ? (
               <EmptyState icon={<FileCheck2 size={26} strokeWidth={1.5} />} title="No receipts waiting" body="A receipt sent through the customer's invoice form appears here for you to check and approve." />
             ) : (
               receipts.map((payment) => (
@@ -313,6 +357,7 @@ export default function InvoicingPage() {
                 </div>
               ))
             )}
+            {receipts.length || views.receipts.total ? <Pagination page={page} total={views.receipts.total} pageSize={PAGE_SIZE} onPageChange={setPage} noun="receipts" loading={loading} /> : null}
           </Card>
         )}
       </>
@@ -321,7 +366,7 @@ export default function InvoicingPage() {
   return (
     <>
       <PageHeader title="Invoicing" description="Bill accepted jobs in stages, send the invoices and confirm what customers have paid." />
-      {loadError ? <Alert tone="danger">{loadError}</Alert> : null}
+      {held.error ? <Alert tone="danger">{held.error}</Alert> : null}
       {error ? <Alert tone="danger">{error}</Alert> : null}
       {notice ? <Alert tone="success">{notice}</Alert> : null}
       {content}
@@ -336,6 +381,7 @@ export default function InvoicingPage() {
           onDone={(message) => {
             closeDialog();
             setNotice(message);
+            refresh();
           }}
         />
       ) : null}

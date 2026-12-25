@@ -135,6 +135,9 @@ export default function OpportunityPage() {
   // Product Allocation's own panel carries the Proceed button (it knows when every line is secured), so the header and foot ones step aside there.
   // Construction has its own horizontal tabs; Documents and Proposal PDF are left off it.
   const onConstruction = current === CONSTRUCTION_STAGE_ID && viewing === CONSTRUCTION_STAGE_ID;
+  // The Solar + BESS proposal PDF is the estimator's pricing tool: a record still at Leads
+  // has nobody pricing it and nothing to put in a proposal, so the tab waits for Estimation.
+  const showProposalPdf = canSeeProposals && !onConstruction && current > 1;
   const panelHasProceed = current === PROCUREMENT_STAGE.id && viewing === PROCUREMENT_STAGE.id;
   const stage = stageById(current);
   const next = nextStageFor(current, unit);
@@ -301,13 +304,13 @@ export default function OpportunityPage() {
           { key: "work", label: "Stage Tasks", icon: <FileStack size={14} /> },
           // Every file on the job, whatever stage it came in at - for anyone who may read them (GET /attachments).
           ...(canSeeDocuments && !onConstruction ? [{ key: "documents", label: "Documents", icon: <FolderOpen size={14} /> }] : []),
-          // The commercial Solar + BESS proposal PDF, at any stage (energy proposals, drafted to the admin's AI skill).
+          // The commercial Solar + BESS proposal PDF (energy proposals, drafted to the admin's AI skill), from Estimation on.
           // In procurement this tab is the stage's Request / Response (request information, assign an activity), not the proposal.
           ...(inProcurement
             ? canSeeRequests
               ? [{ key: "requestResponse", label: "Request / Response", icon: <MessageSquareShare size={14} /> }]
               : []
-            : canSeeProposals && !onConstruction
+            : showProposalPdf
               ? [{ key: "energyProposal", label: "Proposal PDF", icon: <FileText size={14} /> }]
               : []),
           { key: "history", label: "History", icon: <Clock size={14} /> },
@@ -395,7 +398,7 @@ export default function OpportunityPage() {
         <JobDocuments opp={opp} timeZone={timeZone} />
       ) : tab === "requestResponse" && inProcurement && canSeeRequests ? (
         <StageRequestsPanel opp={opp} stage={PROCUREMENT_STAGE.id} unit={unit} canEdit={canEdit} />
-      ) : tab === "energyProposal" && canSeeProposals && !inProcurement ? (
+      ) : tab === "energyProposal" && showProposalPdf && !inProcurement ? (
         <EnergyProposalsPanel opp={opp} canEdit={canEdit || canEditEstimation} />
       ) : (
         <HistoryTab opp={opp} timeZone={timeZone} canEdit={canEdit} />

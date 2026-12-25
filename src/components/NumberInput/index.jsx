@@ -1,10 +1,11 @@
 // Numeric input that keeps "" for empty and strips leading zeros.
 
-export default function NumberInput({ value, onChange, onBlur, disabled, step, min, max, placeholder = "0", id }) {
+export default function NumberInput({ value, onChange, onBlur, disabled, step, min, max, placeholder = "0", id, "aria-label": ariaLabel }) {
   const empty = value === "" || value === null || value === undefined;
   return (
     <input
       id={id}
+      aria-label={ariaLabel}
       type="number"
       inputMode="decimal"
       step={step}
