@@ -205,6 +205,7 @@ export default function ProposalHandover({ opp, unit, requote = null, onSent, in
       {uploading ? (
         <ExternalQuoteModal
           opp={opp}
+          quote={quote}
           allowRows={false}
           defaultQuoteNumber={quote?.quoteNumber ?? ""}
           onClose={() => setUploading(false)}

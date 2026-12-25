@@ -207,7 +207,22 @@ export default function ExternalQuoteModal({
     setError("");
     try {
       const version = await dispatch(
-        saveUploadedQuoteVersion({ id: opp.id, body: { documentId: result.document.id, grandTotal: Number(total), quoteNumber: quoteNumber.trim() || undefined } }),
+        saveUploadedQuoteVersion({
+          id: opp.id,
+          body: {
+            documentId: result.document.id,
+            grandTotal: Number(total),
+            quoteNumber: quoteNumber.trim() || undefined,
+            ...(matchedRows.length
+              ? {
+                  items: matchedRows.map((row) => {
+                    const [itemKey, brand] = row.product.split(SEP);
+                    return { itemKey, brand, quantity: Number(row.quantity), unitPrice: quotePrice(row.unitPrice), discountPct: Number(row.discountPct) || 0 };
+                  }),
+                }
+              : {}),
+          },
+        }),
       ).unwrap();
       onSavedFile?.(version);
     } catch (err) {
@@ -216,6 +231,10 @@ export default function ExternalQuoteModal({
     }
   };
   const fileReady = Number(total) > 0 && busy === null;
+  // Rows matched to a product (and complete) are kept with the PDF when it is used as it is, so the job's
+  // Product Allocation lists them. With none, the draft quote's products are kept instead (the server does that).
+  const matchedRows = allowRows ? kept.filter((row) => !problems.includes(row)) : [];
+  const keptWithFile = matchedRows.length || existingLines;
 
   return (
     <Modal
@@ -325,6 +344,13 @@ export default function ExternalQuoteModal({
           <p className="lede" style={{ marginBottom: 12 }}>
             The PDF is sent as it is - nothing is added to the draft quote. Check the total so the job is priced, then pick this quote when you send the proposal.
           </p>
+          <Alert tone={keptWithFile ? "info" : "warning"} style={{ marginBottom: 12 }}>
+            {matchedRows.length
+              ? `The ${matchedRows.length} product${matchedRows.length === 1 ? "" : "s"} you matched are kept with this quote, so they show in Product Allocation once the customer accepts.`
+              : existingLines
+                ? `The ${existingLines} product${existingLines === 1 ? "" : "s"} on the draft quote are kept with this quote, so they show in Product Allocation once the customer accepts.`
+                : "No products are kept with this PDF, so Product Allocation will start with an empty list. To have them there, match the rows first or add the products to the draft quote."}
+          </Alert>
           <div className="form-grid">
             <Field label="Total including GST" required hint={totalRead ? "read from the PDF - please check it" : "type it from the PDF"} htmlFor="eq-total">
               <NumberInput id="eq-total" value={total} min={0} step="0.01" disabled={busy !== null} onChange={(value) => { setTotal(value); setTotalRead(false); }} />

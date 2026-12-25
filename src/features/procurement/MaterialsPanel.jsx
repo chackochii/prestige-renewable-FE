@@ -234,10 +234,10 @@ export default function MaterialsPanel({ job, canEdit = false, onReserve, onRele
       {canEdit && stocked.length ? (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end", margin: "14px 0" }}>
           <button type="button" className="btn btn-primary" disabled={Boolean(busy) || !takePlan.length} onClick={takeAll} title="Take every product the nearest warehouses can cover">
-            {busy === "take-all" ? "Taking…" : `Take all${takePlan.length ? ` (${takePlan.length})` : ""}`}
+            {busy === "take-all" ? "Taking…" : "Take all"}
           </button>
           <button type="button" className="btn btn-gold" disabled={Boolean(busy) || !askPlan.length} onClick={askAll} title="Ask Inventory for every product no warehouse can cover">
-            {busy === "ask-all" ? "Asking…" : `Request all${askPlan.length ? ` (${askPlan.length})` : ""}`}
+            {busy === "ask-all" ? "Asking…" : "Request all"}
           </button>
         </div>
       ) : null}

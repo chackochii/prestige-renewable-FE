@@ -1,4 +1,6 @@
 // Superadmin → Business units: create, rename, retire. ADM only.
+// Only one business unit may exist (the backend refuses a second one), so the
+// create button shows only while there is none.
 
 import { useEffect, useState } from "react";
 import { Building2, Plus } from "lucide-react";
@@ -18,10 +20,11 @@ import { useIncrementalList } from "@/hooks/useIncrementalList";
 import { useNotifications } from "@/hooks/useNotifications";
 
 const TONE = { active: "success", configured: "info", inactive: "neutral" };
+const MAX_UNITS = 1;
 
 export default function BusinessUnitsPage() {
   const dispatch = useAppDispatch();
-  const { units, unit: current, error } = useBusinessUnit();
+  const { units, unit: current, status, error } = useBusinessUnit();
   const { notify } = useNotifications();
   const [modal, setModal] = useState(null); // "new" | { edit } | { delete }
 
@@ -33,6 +36,9 @@ export default function BusinessUnitsPage() {
   // the sidebar's unit switcher, so paging the request would leave units a
   // person can work in unreachable.
   const { shown, loaded, total, hasMore, showMore } = useIncrementalList(units, { step: 25 });
+  // Wait for the list before offering Create, so the button never flashes up
+  // while the existing unit is still loading.
+  const canCreate = status === "succeeded" && units.length < MAX_UNITS;
 
   const save = async (body) => {
     if (modal?.edit) {
@@ -61,9 +67,11 @@ export default function BusinessUnitsPage() {
         title="Business units"
         description="The companies this platform runs. Creating or removing a unit is reserved for the system administrator; each unit's workflow settings are edited under Admin → Unit settings."
         actions={
-          <button type="button" className="btn btn-primary" onClick={() => setModal("new")}>
-            <Plus size={16} /> Business unit
-          </button>
+          canCreate ? (
+            <button type="button" className="btn btn-primary" onClick={() => setModal("new")}>
+              <Plus size={16} /> Business unit
+            </button>
+          ) : null
         }
       />
       <AdminNav />
@@ -73,6 +81,9 @@ export default function BusinessUnitsPage() {
           <EmptyState icon={<Building2 size={28} strokeWidth={1.5} />} title="No business units" body="Create the first unit to start capturing leads." />
         ) : (
           <div className="table-wrap">
+            <p className="row-meta" style={{ margin: "0 0 10px" }}>
+              Only one business unit is allowed, so a new one can't be created. Edit the unit below instead.
+            </p>
             <table className="table stack">
               <thead>
                 <tr>
