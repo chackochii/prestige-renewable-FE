@@ -7,9 +7,10 @@ export function oppTitle(opp) {
 }
 
 /**
- * The numbers a record is known by: a signed job reads "Job SYD-J-26-0002 · SYD-26-0003" (its
- * job number, opened when the customer accepted the proposal, then the lead number it started
- * with); a lead just has the lead number. Empty when there is nothing to add to the title.
+ * The one number a record is known by: the lead number (SYD-26-0003) while it is a lead, and from
+ * the moment the customer accepts the proposal - approvals to close - the job number (SYD-J-26-0002)
+ * only. The server swaps `number` itself; the lead number it started with stays on the record as
+ * `leadNumber` and is shown on the job's own page, nowhere else. Empty when the title already is it.
  */
 export function oppNumbers(opp) {
   return oppNumberParts(opp).join(" · ");
@@ -17,8 +18,7 @@ export function oppNumbers(opp) {
 
 /** The same numbers as separate pieces, so a narrow card can keep each one on a single line. */
 export function oppNumberParts(opp) {
-  const lead = opp?.number && opp.number !== oppTitle(opp) ? opp.number : "";
-  return [opp?.jobNumber ? `Job ${opp.jobNumber}` : "", lead].filter(Boolean);
+  return opp?.number && opp.number !== oppTitle(opp) ? [opp.number] : [];
 }
 
 /** Contracted value when accepted, otherwise the salesperson's early sizing. */

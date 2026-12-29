@@ -4,6 +4,7 @@
 
 import PublicLayout from "@/layouts/publicLayout";
 import EnquiryPage from "@/pages/public/EnquiryPage";
+import ReferPage from "@/pages/public/ReferPage";
 import LoginPage from "@/pages/public/LoginPage";
 import LogoutPage from "@/pages/public/LogoutPage";
 import SiteVisitPage from "@/pages/public/SiteVisitPage";
@@ -34,6 +35,8 @@ export const publicRoutes = [
       { path: "/logout", element: <LogoutPage /> },
       // Anyone can reach this, signed in or not: it is a lead-capture form, not an app screen.
       { path: "/enquiry", element: <EnquiryPage /> },
+      // The shared referral link (Referrals page → Copy link): anyone may name people to refer.
+      { path: "/refer", element: <ReferPage /> },
       // Same again for the site-visit report: the token in the link is the
       // whole of the caller's authority, so no sign-in and no app shell.
       { path: "/site-visit/:token", element: <SiteVisitPage /> },

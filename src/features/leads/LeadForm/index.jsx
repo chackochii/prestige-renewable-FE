@@ -122,6 +122,11 @@ export default function LeadForm({
   referrers = [],
   unit,
   disabled = false,
+  // People already on the saved lead ({ salesperson, estimator }): only the
+  // Business Owner changes them, with Reassign at the top of the job page (which
+  // asks why); `lockedHint` says so in words that fit who is looking.
+  lockedPeople = {},
+  lockedHint = "only the Business Owner can change it",
   showChecklist = true,
   billFiles = [],
   onUploadBills,
@@ -770,8 +775,8 @@ export default function LeadForm({
 
           {/* Assigned once the contact and interest are known. */}
           <div className="form-grid" style={{ marginTop: 20 }}>
-            <Field label="Salesperson" hint="unlocks the mandatory checklist once set">
-              <select value={form.salespersonId} disabled={disabled} onChange={(e) => set("salespersonId", e.target.value)}>
+            <Field label="Salesperson" hint={lockedPeople.salesperson ? lockedHint : "unlocks the mandatory checklist once set"}>
+              <select value={form.salespersonId} disabled={disabled || lockedPeople.salesperson} onChange={(e) => set("salespersonId", e.target.value)}>
                 <option value="">Later</option>
                 {sales.map((u) => (
                   <option key={u.id} value={u.id}>
@@ -1282,10 +1287,14 @@ export default function LeadForm({
               {/* No Potential / Not potential buttons: assigning the estimator is
                   what marks the lead Potential (qualified); clearing it undoes that. */}
               <div style={{ maxWidth: 320 }}>
-                <Field label="Assign estimator" error={err("estimatorId")}>
+                <Field
+                  label="Assign estimator"
+                  error={err("estimatorId")}
+                  hint={lockedPeople.estimator ? lockedHint : undefined}
+                >
                   <select
                     value={form.estimatorId}
-                    disabled={disabled || !checklistComplete}
+                    disabled={disabled || !checklistComplete || lockedPeople.estimator}
                     onChange={(e) => {
                       set("estimatorId", e.target.value);
                       set("potential", e.target.value ? "yes" : "");

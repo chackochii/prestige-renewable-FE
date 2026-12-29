@@ -1,6 +1,7 @@
 
-// Referrals: the people clients name on their feedback form (and which client named them),
-// then the external introducers and the opportunities they own.
+// Referrals: everyone referred to us (people clients name on their feedback form, and people
+// sent through the shared referral link), with follow-up and Create lead; then the external
+// introducers and the opportunities they own.
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -18,6 +19,8 @@ import { commissionTiersFor } from "@/features/leads/leadSourceOptions";
 import ClientReferralsCard from "@/features/referrals/ClientReferralsCard";
 import { formatCurrency, formatPercent } from "@/utils/formatCurrency";
 import { useBusinessUnit } from "@/hooks/useBusinessUnit";
+import { useAuth } from "@/hooks/useAuth";
+import { PERMISSIONS } from "@/constants/permissions";
 import { usePageParam } from "@/hooks/usePageParam";
 import { usePagedList } from "@/hooks/usePagedList";
 import { listOpportunities } from "@/services/api/leadsApi";
@@ -41,6 +44,7 @@ function introducedTotal(introduced, tiers) {
 
 export default function ReferralsPage() {
   const { unit, unitId } = useBusinessUnit();
+  const { hasPermission } = useAuth();
   const tiers = commissionTiersFor(unit);
   const [networkPage, setNetworkPage] = useState(1);
   const [page, setPage] = usePageParam(String(unitId ?? ""));
@@ -57,13 +61,18 @@ export default function ReferralsPage() {
     <>
       <PageHeader
         title="Referrals"
-        description="People our clients refer to us, then the external introducers and the leads they own. Commission is calculated on accepted contract value by involvement tier."
+        description="People referred to us by clients (feedback form or the referral link), then the external introducers and the leads they own. Commission is calculated on accepted contract value by involvement tier."
       />
 
       {network.error ? <Alert tone="danger">{network.error}</Alert> : null}
       {introduced.error ? <Alert tone="danger">{introduced.error}</Alert> : null}
 
-      <ClientReferralsCard unitId={unitId} timeZone={unit?.timezone} />
+      <ClientReferralsCard
+        unit={unit}
+        timeZone={unit?.timezone}
+        canUpdate={hasPermission(PERMISSIONS.LEADS_UPDATE) || hasPermission(PERMISSIONS.LEADS_CREATE)}
+        canCreateLead={hasPermission(PERMISSIONS.LEADS_CREATE)}
+      />
 
       <Card title="Referrer network" icon={<Users size={16} />} style={{ marginTop: 20 }}>
         {!network.ready && referrers.length === 0 ? (

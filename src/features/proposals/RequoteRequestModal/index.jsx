@@ -12,6 +12,8 @@ import Alert from "@/components/Alert";
 import Field from "@/components/Field";
 import Modal from "@/components/Modal";
 import { useUnitUsers } from "@/hooks/useUnitUsers";
+import { useAuth } from "@/hooks/useAuth";
+import { PERMISSIONS } from "@/constants/permissions";
 import { formatDate } from "@/helpers/dateTimeHelpers";
 import { isOpen, wantsChanges } from "@/helpers/proposals";
 import { getErrorMessage } from "@/services/api/client";
@@ -19,7 +21,10 @@ import { requestRequote } from "@/services/api/proposalsApi";
 
 export default function RequoteRequestModal({ opportunity, proposal, onClose, onRequested }) {
   const { estimators, ready } = useUnitUsers();
+  const { hasPermission } = useAuth();
   const currentEstimatorId = opportunity.estimatorId ?? opportunity.estimator?.id ?? null;
+  // Sending the re-quote to a different estimator is a reassignment: the Business Owner's call.
+  const estimatorLocked = Boolean(currentEstimatorId) && !hasPermission(PERMISSIONS.LEADS_REASSIGN);
   const [estimatorId, setEstimatorId] = useState(currentEstimatorId ? String(currentEstimatorId) : "");
   const [comments, setComments] = useState("");
   const [customerMessage, setCustomerMessage] = useState("");
@@ -122,7 +127,7 @@ export default function RequoteRequestModal({ opportunity, proposal, onClose, on
               }}
             />
           </Field>
-          <Field className="span-2" label="Assign to" hint="the job's estimator, unless someone else should take it" error={errors.estimatorId} htmlFor="rq-estimator">
+          <Field className="span-2" label="Assign to" hint={estimatorLocked ? "only the Business Owner can send it to a different estimator" : "the job's estimator, unless someone else should take it"} error={errors.estimatorId} htmlFor="rq-estimator">
             <select
               id="rq-estimator"
               value={estimatorId}
@@ -130,7 +135,7 @@ export default function RequoteRequestModal({ opportunity, proposal, onClose, on
                 setEstimatorId(e.target.value);
                 if (errors.estimatorId) setErrors((current) => ({ ...current, estimatorId: undefined }));
               }}
-              disabled={!ready}
+              disabled={!ready || estimatorLocked}
             >
               <option value="">{ready ? "Pick an estimator" : "Loading people…"}</option>
               {options.map((user) => (

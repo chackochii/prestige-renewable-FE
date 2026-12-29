@@ -18,6 +18,7 @@ import JobDocuments from "@/features/documents/JobDocuments";
 import EnergyProposalsPanel from "@/features/energyProposal/EnergyProposalsPanel";
 import { oppTitle } from "@/helpers/opportunity";
 import LeadPackPanel from "@/features/leads/LeadPackPanel";
+import PeopleCard from "@/features/leads/PeopleCard";
 import EstimationPanel from "@/features/pipeline/EstimationPanel";
 import StagePanel from "@/features/pipeline/StagePanel";
 import ProcurementStagePanel from "@/features/procurement/ProcurementStagePanel";
@@ -190,7 +191,10 @@ export default function OpportunityPage() {
 
       <div className="opp-hero">
         <div>
-          <div className="kicker">{opp.jobNumber ? `Job ${opp.jobNumber} · ${opp.number}` : opp.number}</div>
+          <div className="kicker">
+            {opp.number}
+            {opp.leadNumber && opp.leadNumber !== opp.number ? <span style={{ textTransform: "none", letterSpacing: 0 }}> · from lead {opp.leadNumber}</span> : null}
+          </div>
           <h1>{oppTitle(opp)}</h1>
           <div className="meta-row">
             <span>{joinAddress(opp.siteLine1, `${opp.siteSuburb || ""} ${opp.siteState || ""} ${opp.sitePostcode || ""}`.trim()) || "No site yet"}</span>
@@ -228,6 +232,9 @@ export default function OpportunityPage() {
           ) : null}
         </div>
       </div>
+
+      {/* Who is on the job, the history, and Reassign: the Business Owner's and the super admin's, nobody else's. */}
+      {hasPermission(PERMISSIONS.LEADS_REASSIGN) ? <PeopleCard opp={opp} timeZone={timeZone} /> : null}
 
       <StageStepper
         stage={current}

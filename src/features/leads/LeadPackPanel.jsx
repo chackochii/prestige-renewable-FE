@@ -38,6 +38,7 @@ import { dateIsoInZone, formatDate as formatWhen } from "@/helpers/dateTimeHelpe
 import { useNotifications } from "@/hooks/useNotifications";
 import ContinueButton from "@/components/ContinueButton";
 import { useAuth } from "@/hooks/useAuth";
+import { PERMISSIONS } from "@/constants/permissions";
 import { nextStageFor, stageById } from "@/constants/stages";
 import { canAdvanceFrom } from "@/helpers/stageAccess";
 
@@ -50,7 +51,7 @@ const LEAD_STAGE = 1;
 // onMoved: called once the lead has been moved on to the next stage from here.
 export default function LeadPackPanel({ opp, unit, canEdit, onMoved }) {
   const dispatch = useAppDispatch();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const { estimators, sales, userName } = useUnitUsers();
   const referrers = useAppSelector((s) => s.referrals.items);
   const referrersStatus = useAppSelector((s) => s.referrals.status);
@@ -453,6 +454,8 @@ export default function LeadPackPanel({ opp, unit, canEdit, onMoved }) {
         referrers={referrers}
         unit={unit}
         disabled={!canEdit}
+        lockedPeople={{ salesperson: Boolean(opp.salespersonId), estimator: Boolean(opp.estimatorId) }}
+        lockedHint={hasPermission(PERMISSIONS.LEADS_REASSIGN) ? "change it with Reassign at the top of the page" : "only the Business Owner can change it"}
         saved
         billFiles={billFiles}
         onUploadBills={canEdit ? uploadBills : undefined}

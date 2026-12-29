@@ -142,12 +142,16 @@ export function rebalance(plan, rows, key, percent) {
   return plan.map((m) => (m.key === key && !shares.has(key) ? { ...m, percent } : shares.has(m.key) ? { ...m, percent: shares.get(m.key) } : m));
 }
 
-/** The next invoice number of a job: INV-<job>-<n>, skipping any number the job's invoices already carry. */
+/**
+ * The next invoice number of a job: <job number>-<n> (SYD-J-26-0040-1), skipping any number the job's
+ * invoices already carry. A job has several invoices, so the job number is the front of each, never
+ * the whole of it. The server numbers the same way when none is sent.
+ */
 export const invoiceNumberFor = (job, payments) => {
   const used = new Set(payments.map((p) => String(p.invoiceNumber || "").toLowerCase()));
   let n = payments.length + 1;
-  while (used.has(`inv-${job.number}-${n}`.toLowerCase())) n += 1;
-  return `INV-${job.number}-${n}`;
+  while (used.has(`${job.number}-${n}`.toLowerCase())) n += 1;
+  return `${job.number}-${n}`;
 };
 
 /** yyyy-mm-dd, `days` from today on this computer's calendar. */

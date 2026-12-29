@@ -5,7 +5,8 @@
 
 export const ENQUIRY_PATH = "/enquiry";
 
-const origin = () => {
+// Also builds the shared referral link (constants/referrals.js).
+export const publicOrigin = () => {
   const configured = import.meta.env.VITE_PUBLIC_SITE_URL;
   if (configured) return String(configured).replace(/\/+$/, "");
   return typeof window !== "undefined" ? window.location.origin : "";
@@ -16,6 +17,6 @@ const origin = () => {
  *   form is locked to that unit; when omitted, visitors pick from a dropdown.
  */
 export function enquiryLink(unitCode) {
-  const base = `${origin()}${ENQUIRY_PATH}`;
+  const base = `${publicOrigin()}${ENQUIRY_PATH}`;
   return unitCode ? `${base}?unit=${encodeURIComponent(unitCode)}` : base;
 }

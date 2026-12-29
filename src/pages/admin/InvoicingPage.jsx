@@ -307,7 +307,7 @@ export default function InvoicingPage() {
                         <tr key={p.id}>
                           <td>
                             <button type="button" className="btn btn-ghost btn-sm" onClick={() => goTo({ job: String(p.job.id) })} disabled={!jobOf(p)}>
-                              {p.invoiceNumber || `#${p.id}`}
+                              {p.invoiceNumber || `${p.job.number}-${p.id}`}
                             </button>
                             <div className="row-meta">{p.description}</div>
                           </td>

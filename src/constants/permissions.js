@@ -9,6 +9,7 @@ export const PERMISSIONS = {
   LEADS_UPDATE: "leads.update",
   LEADS_DELETE: "leads.delete",
   LEADS_APPROVE: "leads.approve",
+  LEADS_REASSIGN: "leads.reassign", // the Business Owner moves a job to another salesperson, estimator or coordinator
 
   ESTIMATION_READ: "estimation.read",
   ESTIMATION_UPDATE: "estimation.update",

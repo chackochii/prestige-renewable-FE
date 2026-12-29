@@ -23,6 +23,8 @@ export const MANUAL_LEAD_SOURCES = [
   { key: "internal", label: "Internal outreach" },
   { key: "inbound", label: "Inbound enquiry" },
   { key: "referrer", label: "External referrer" },
+  // Someone a client referred (Referrals page → Create lead). No referrer link, no commission.
+  { key: "client_referral", label: "Client referral" },
 ];
 
 export const AUTOMATED_LEAD_SOURCES = [

@@ -28,7 +28,7 @@ const siteAddress = (job) => [job?.siteLine1, [job?.siteSuburb, job?.siteState, 
 export function invoiceData({ payment, job, unit }) {
   return {
     paymentId: payment.id,
-    number: payment.invoiceNumber || `INV-${payment.id}`,
+    number: payment.invoiceNumber || `${payment.job.number}-${payment.id}`,
     date: payment.createdAt,
     dueAt: payment.dueAt,
     jobNumber: payment.job.number,

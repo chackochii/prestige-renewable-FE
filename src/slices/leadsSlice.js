@@ -255,6 +255,27 @@ export const assignCoordinator = createAsyncThunk(
   },
 );
 
+/** The Business Owner moves a job to another salesperson, estimator or coordinator: { id, body: { role, userId, reason } }. */
+export const reassignPerson = createAsyncThunk(
+  "leads/reassignPerson",
+  async ({ id, body }, { rejectWithValue }) => {
+    try {
+      return await api.reassignPerson(id, body);
+    } catch (err) {
+      return reject(err, rejectWithValue);
+    }
+  },
+);
+
+/** Who is on the job and how they got there — read each time the card opens, so nothing is stored. */
+export const fetchAssignments = createAsyncThunk("leads/fetchAssignments", async (id, { rejectWithValue }) => {
+  try {
+    return await api.fetchAssignments(id);
+  } catch (err) {
+    return reject(err, rejectWithValue);
+  }
+});
+
 /** Fire-and-forget — no opportunity fields change, so nothing to store here. */
 export const notifyBusinessOwner = createAsyncThunk(
   "leads/notifyBusinessOwner",
@@ -736,6 +757,7 @@ const leadsSlice = createSlice({
       .addCase(assignSalesperson.fulfilled, (state, action) => upsert(state, action.payload))
       .addCase(assignEstimator.fulfilled, (state, action) => upsert(state, action.payload))
       .addCase(assignCoordinator.fulfilled, (state, action) => upsert(state, action.payload))
+      .addCase(reassignPerson.fulfilled, (state, action) => upsert(state, action.payload))
       .addCase(submitEstimationRequirements.fulfilled, (state, action) => upsert(state, action.payload))
       .addCase(submitEstimationClientInfo.fulfilled, (state, action) => upsert(state, action.payload))
       .addCase(acknowledgeLeadChange.fulfilled, (state, action) => upsert(state, action.payload))

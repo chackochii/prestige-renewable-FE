@@ -109,6 +109,19 @@ export async function assignCoordinator(id, body) {
   return unwrap(await apiClient.post(`/opportunities/${id}/assign-coordinator`, body));
 }
 
+/**
+ * The Business Owner moves a job to someone else (leads.reassign).
+ * body: { role: "salesperson" | "estimator" | "coordinator", userId, reason } — the reason is kept in the job's history.
+ */
+export async function reassignPerson(id, body) {
+  return unwrap(await apiClient.post(`/opportunities/${id}/reassign`, body));
+}
+
+/** → { current, people: { salesperson|estimator|coordinator: { user, assignedAt } }, locked, history: [{ role, kind, from, to, by, reason, at }] } */
+export async function fetchAssignments(id) {
+  return unwrap(await apiClient.get(`/opportunities/${id}/assignments`));
+}
+
 /** Tells prestige-be to notify whoever holds the Business Owner role about this lead. */
 export async function notifyBusinessOwner(id) {
   return unwrap(await apiClient.post(`/opportunities/${id}/notify-owner`));

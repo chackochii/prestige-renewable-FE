@@ -1,7 +1,8 @@
-// New lead capture.
+// New lead capture. Opened as /leads/new?referral=<id> from the Referrals page's Create lead, it
+// starts filled in from the referred person, and saving marks that referral "Became a lead".
 
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Clock, MessageSquarePlus, Save, X } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import Alert from "@/components/Alert";
@@ -25,6 +26,9 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { formatDate, todayIso } from "@/helpers/dateTimeHelpers";
 import { isBlank } from "@/utils/validators";
 import { viewKind } from "@/helpers/imageFile";
+import { leadFormFromReferral, referredByLine } from "@/constants/referrals";
+import { getClientReferral } from "@/services/api/referrersApi";
+import { getErrorMessage } from "@/services/api/client";
 
 export default function NewLeadPage() {
   const dispatch = useAppDispatch();
@@ -35,6 +39,26 @@ export default function NewLeadPage() {
   const referrersStatus = useAppSelector((s) => s.referrals.status);
   const { notify } = useNotifications();
   const [form, setForm] = useState(emptyLeadForm);
+  // The referred person this lead is made from (?referral=fb-12-0 / link-5), if any.
+  const [searchParams] = useSearchParams();
+  const referralRef = searchParams.get("referral") || "";
+  const [referral, setReferral] = useState({ ref: "", data: null, error: "" });
+  useEffect(() => {
+    if (!referralRef) return undefined;
+    let cancelled = false;
+    getClientReferral(referralRef)
+      .then((data) => {
+        if (cancelled) return;
+        setReferral({ ref: referralRef, data, error: "" });
+        setForm((f) => ({ ...f, ...leadFormFromReferral(data) }));
+      })
+      .catch((err) => !cancelled && setReferral({ ref: referralRef, data: null, error: getErrorMessage(err, "Could not load the referral.") }));
+    return () => {
+      cancelled = true;
+    };
+  }, [referralRef]);
+  const fromReferral = referral.data && referral.ref === referralRef ? referral.data : null;
+  const referralElsewhere = Boolean(fromReferral && unitId && String(fromReferral.businessUnitId) !== String(unitId));
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -91,7 +115,9 @@ export default function NewLeadPage() {
     setSaving(true);
     setSubmitError("");
     try {
-      const created = await dispatch(createLead({ ...formToPayload(form), businessUnitId: unitId })).unwrap();
+      const linked = fromReferral && !referralElsewhere ? { fromReferral: fromReferral.id } : {};
+      const created = await dispatch(createLead({ ...formToPayload(form), businessUnitId: unitId, ...linked })).unwrap();
+      if (created.referralWarning) notify(created.referralWarning, "danger");
 
       // Best-effort — the lead is already saved regardless of whether the
       // owner notification goes through.
@@ -200,6 +226,21 @@ export default function NewLeadPage() {
         title="New lead"
         description={`Capture the lead in ${unit?.name ?? "this unit"}. Set a salesperson to unlock the mandatory checklist.`}
       />
+      {referralRef && referral.error && referral.ref === referralRef ? (
+        <Alert tone="danger" style={{ marginBottom: 16 }}>
+          {referral.error} The form is empty; fill it in by hand, or go back to <Link to="/referrers">Referrals</Link>.
+        </Alert>
+      ) : null}
+      {fromReferral ? (
+        <Alert tone={referralElsewhere || fromReferral.lead ? "warning" : "info"} style={{ marginBottom: 16 }}>
+          From a referral: <strong>{fromReferral.name}</strong>, referred by {referredByLine(fromReferral) || "a client"}.{" "}
+          {referralElsewhere
+            ? "This referral belongs to another business unit: switch to that unit to link the lead to it. Saving here makes a lead that is not linked to the referral."
+            : fromReferral.lead
+              ? `This person already became lead ${fromReferral.lead.number}. Saving makes a second lead.`
+              : "Check the details and add the site address. Saving marks the referral “Became a lead”."}
+        </Alert>
+      ) : null}
       <form onSubmit={submit} className="card card-pad" noValidate>
         <LeadForm
           form={form}
