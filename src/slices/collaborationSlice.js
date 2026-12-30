@@ -17,10 +17,12 @@ const initialState = {
   assignedTotal: 0,
   assignedStatus: "idle",
   assignedError: null,
+  assignedRequestId: null, // the newest list asked for — an older answer arriving later is dropped
   raised: [],
   raisedTotal: 0,
   raisedStatus: "idle",
   raisedError: null,
+  raisedRequestId: null,
   // How many requests are open / overdue in each scope, whatever page or filter is showing (the stat cards).
   counts: { assigned: null, raised: null },
   oppId: null,
@@ -31,6 +33,7 @@ const initialState = {
   selected: null,
   selectedStatus: "idle",
   selectedError: null,
+  selectedRequestId: null, // the newest fetch of the request on screen
   // The request on screen in RequestDetail. Every action's response replaces
   // it (upsert), so the modal shows what the API now holds — the link a
   // site-visit form just got, an upload, a progress update — instead of the
@@ -242,29 +245,35 @@ const collaborationSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase(fetchAssignedRequests.pending, (state) => {
+      .addCase(fetchAssignedRequests.pending, (state, action) => {
         state.assignedStatus = "loading";
         state.assignedError = null;
+        state.assignedRequestId = action.meta.requestId;
       })
       .addCase(fetchAssignedRequests.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.assignedRequestId) return;
         state.assignedStatus = "succeeded";
         state.assigned = action.payload?.items ?? [];
         state.assignedTotal = action.payload?.total ?? 0;
       })
       .addCase(fetchAssignedRequests.rejected, (state, action) => {
+        if (action.meta.requestId !== state.assignedRequestId) return;
         state.assignedStatus = "failed";
         state.assignedError = action.payload;
       })
-      .addCase(fetchRaisedRequests.pending, (state) => {
+      .addCase(fetchRaisedRequests.pending, (state, action) => {
         state.raisedStatus = "loading";
         state.raisedError = null;
+        state.raisedRequestId = action.meta.requestId;
       })
       .addCase(fetchRaisedRequests.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.raisedRequestId) return;
         state.raisedStatus = "succeeded";
         state.raised = action.payload?.items ?? [];
         state.raisedTotal = action.payload?.total ?? 0;
       })
       .addCase(fetchRaisedRequests.rejected, (state, action) => {
+        if (action.meta.requestId !== state.raisedRequestId) return;
         state.raisedStatus = "failed";
         state.raisedError = action.payload;
       })
@@ -292,15 +301,18 @@ const collaborationSlice = createSlice({
         state.byOppError = action.payload;
         state.byOpp = [];
       })
-      .addCase(fetchRequest.pending, (state) => {
+      .addCase(fetchRequest.pending, (state, action) => {
         state.selectedStatus = "loading";
         state.selectedError = null;
+        state.selectedRequestId = action.meta.requestId;
       })
       .addCase(fetchRequest.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.selectedRequestId) return;
         state.selectedStatus = "succeeded";
         state.selected = action.payload;
       })
       .addCase(fetchRequest.rejected, (state, action) => {
+        if (action.meta.requestId !== state.selectedRequestId) return;
         state.selectedStatus = "failed";
         state.selectedError = action.payload;
       })

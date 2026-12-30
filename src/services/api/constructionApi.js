@@ -1,10 +1,10 @@
 // A job's construction record and its scheduling (Construction → Crew & dates).
-// Reading needs construction.read; saving, offering and confirming customer
-// slots, and locking or releasing the crew needs construction.update.
+// Reading needs construction.read; saving, offering dates to the customer and
+// recording their answer, and locking or releasing the crew needs construction.update.
 
 import { apiClient, unwrap } from "./client";
 
-/** → { opportunityId, record, slotCrews: { [slotId]: [{ id, name, type, free: "full" | "first" | "second" }] }, version, updatedAt }; record.crew is the crews booked on the calendar for this job, a row per crew per day */
+/** → { opportunityId, record, version, updatedAt }; record.crew is the crews booked on the calendar for this job, a row per crew per day */
 export async function getConstruction(opportunityId) {
   return unwrap(await apiClient.get(`/construction/jobs/${opportunityId}`));
 }
@@ -14,12 +14,20 @@ export async function saveConstruction(opportunityId, body) {
   return unwrap(await apiClient.patch(`/construction/jobs/${opportunityId}`, body));
 }
 
-/** The customer's days, as told to the office. changes: { add?, remove?: [{ date: "YYYY-MM-DD", time: "morning" | "afternoon" }] } */
-export async function changeCustomerDates(opportunityId, changes) {
-  return unwrap(await apiClient.put(`/construction/jobs/${opportunityId}/slots`, changes));
+/**
+ * Books the crew on the dates the office wants (the days are held on the crew calendar) and offers them to the customer.
+ * body: { electricalContractor?, civilContractor?, bookings: [{ crewId, date, part: "full" | "first" | "second" }] }
+ */
+export async function offerCustomerDates(opportunityId, body) {
+  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/dates/offer`, body));
 }
 
-/** { via: "email" | "whatsapp", to } - records who the date-picker link is going to; returns the record and linkToken. */
+/** The customer's answer, given by phone and written down by the office. body: { offerId, answer: "accept" | "reject", name, reason? } */
+export async function answerCustomerDates(opportunityId, body) {
+  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/dates/answer`, body));
+}
+
+/** { via: "email" | "whatsapp", to } - records who the accept/reject link is going to; returns the record and linkToken. */
 export async function shareCustomerDates(opportunityId, body) {
   return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/slots/share`, body));
 }
@@ -33,14 +41,14 @@ export async function getPublicCustomerDates(token) {
   return unwrap(await apiClient.get(`/public/customer-dates/${encodeURIComponent(token)}`));
 }
 
-/** body: { name, slots: [{ date, time }] } */
+/** The customer accepts the dates or rejects them. body: { offerId, answer: "accept" | "reject", name, reason? (needed to reject) } */
 export async function submitPublicCustomerDates(token, body) {
   return unwrap(await apiClient.post(`/public/customer-dates/${encodeURIComponent(token)}`, body));
 }
 
-/** body: { electricalContractor?, civilContractor?, bookings: [{ crewId, date, part: "full" | "first" | "second" }] } */
-export async function lockCrewSchedule(opportunityId, body) {
-  return unwrap(await apiClient.put(`/construction/jobs/${opportunityId}/schedule`, body));
+/** Locks the crew and dates in once the customer has accepted them. */
+export async function lockCrewSchedule(opportunityId) {
+  return unwrap(await apiClient.post(`/construction/jobs/${opportunityId}/schedule/lock`));
 }
 
 export async function releaseCrewSchedule(opportunityId) {

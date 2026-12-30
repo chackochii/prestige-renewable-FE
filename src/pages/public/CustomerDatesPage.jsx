@@ -1,7 +1,8 @@
-// The customer's date picker, at /customer-dates/:token - the link the office
-// sent from Construction → Crew & dates. No sign-in: the token names the job.
-// They tick the days (all day, morning or afternoon) they can do; they can
-// change the answer until the crew is booked.
+// The customer's installation dates, at /customer-dates/:token - the link the
+// office sent from Construction → Crew & dates. No sign-in: the token names the
+// job. The office has already chosen the dates; the customer can only accept
+// them, or reject them and say why. They answer once - to change an answer after
+// that they call the office.
 
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
@@ -9,33 +10,40 @@ import Alert from "@/components/Alert";
 import LoadingState from "@/components/LoadingState";
 import { dayLabel } from "@/features/construction/tasks/dates";
 import { unitLogo } from "@/helpers/brand";
-import { TIMES } from "@/helpers/customerDates";
+import { PART_LABEL } from "@/helpers/customerDates";
+import { formatDate } from "@/helpers/dateTimeHelpers";
 import { getErrorMessage } from "@/services/api/client";
 import { getPublicCustomerDates, submitPublicCustomerDates } from "@/services/api/constructionApi";
 
-const keyOf = (date, time) => `${date}:${time}`;
-const LABEL = { morning: "Morning", afternoon: "Afternoon" };
+function DatesList({ days }) {
+  return (
+    <div style={{ display: "grid", gap: 8, margin: "12px 0" }}>
+      {days.map((d) => (
+        <div key={d.date} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
+          <span className="row-title">{dayLabel(d.date, { year: "numeric" })}</span>
+          <span className="row-meta">{PART_LABEL[d.part] ?? ""}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function CustomerDatesPage() {
   const { token } = useParams();
   const [state, setState] = useState({ view: null, error: "" });
-  const [picked, setPicked] = useState(() => new Set());
+  const [choice, setChoice] = useState(""); // "accept" | "reject" | ""
   const [name, setName] = useState("");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState("");
-  const [sent, setSent] = useState(false);
-
-  const show = (view) => {
-    setState({ view, error: "" });
-    setPicked(new Set(view.picked.filter((s) => (view.times?.[s.date] ?? TIMES).includes(s.time)).map((s) => keyOf(s.date, s.time))));
-  };
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     let alive = true;
     getPublicCustomerDates(token)
       .then((view) => {
         if (!alive) return;
-        show(view);
+        setState({ view, error: "" });
         setName(view.firstName);
       })
       .catch((err) => alive && setState({ view: null, error: getErrorMessage(err, "This page could not be opened.") }));
@@ -44,35 +52,26 @@ export default function CustomerDatesPage() {
     };
   }, [token]);
 
-  const toggle = (date, times) => {
-    setSent(false);
-    setPicked((current) => {
-      const next = new Set(current);
-      const all = times.every((time) => next.has(keyOf(date, time)));
-      for (const time of times) next[all ? "delete" : "add"](keyOf(date, time));
-      return next;
-    });
-  };
-
   const submit = async (event) => {
     event.preventDefault();
     setBusy(true);
     setSendError("");
-    const slots = [...picked].map((key) => ({ date: key.split(":")[0], time: key.split(":")[1] }));
+    setFieldErrors({});
     try {
-      show(await submitPublicCustomerDates(token, { name, slots }));
-      setSent(true);
+      const view = await submitPublicCustomerDates(token, { offerId: state.view.offer.id, answer: choice, name, reason: choice === "reject" ? reason : undefined });
+      setState({ view, error: "" });
     } catch (err) {
-      setSendError(getErrorMessage(err, "Your dates could not be sent. Please try again."));
-      // A day may have been taken since the page opened: show what is on offer now.
-      if (err?.response?.status === 409) getPublicCustomerDates(token).then(show).catch(() => {});
+      setSendError(getErrorMessage(err, "Your answer could not be sent. Please try again."));
+      setFieldErrors(Object.fromEntries((err?.response?.data?.errors ?? []).map((e) => [e.field, e.message])));
+      // The dates may have changed since the page opened: show what is on offer now.
+      if (err?.response?.status === 409) getPublicCustomerDates(token).then((view) => setState({ view, error: "" })).catch(() => {});
     } finally {
       setBusy(false);
     }
   };
 
   const { view, error } = state;
-  const dayCount = new Set([...picked].map((key) => key.split(":")[0])).size;
+  const canSend = Boolean(choice) && name.trim() && (choice === "accept" || reason.trim());
 
   return (
     <main style={{ maxWidth: 560, margin: "0 auto", padding: "32px 16px" }}>
@@ -81,65 +80,77 @@ export default function CustomerDatesPage() {
       {view ? (
         <div className="card card-pad">
           <img {...unitLogo(view.business)} className="unit-logo" style={{ height: 48, marginBottom: 16 }} />
-          <h1 style={{ margin: "8px 0" }}>Choose your installation days</h1>
+          <h1 style={{ margin: "8px 0" }}>Your installation dates</h1>
           <p className="row-meta" style={{ marginBottom: 14 }}>
             {view.number}
             {view.site ? ` · ${view.site}` : ""}
           </p>
 
           {view.state === "booked" ? (
-            <Alert tone="success">
-              Your installation is booked for {dayLabel(view.booked.start, { year: "numeric" })}
-              {view.booked.end !== view.booked.start ? ` to ${dayLabel(view.booked.end, { year: "numeric" })}` : ""}. Please call us if you need to change it.
-            </Alert>
+            <>
+              <Alert tone="success">
+                Your installation is booked for {dayLabel(view.booked.start, { year: "numeric" })}
+                {view.booked.end !== view.booked.start ? ` to ${dayLabel(view.booked.end, { year: "numeric" })}` : ""}. Please call us if you need to change it.
+              </Alert>
+              {view.offer ? <DatesList days={view.offer.days} /> : null}
+            </>
           ) : view.state === "closed" ? (
             <Alert tone="info">These dates can no longer be changed. Please call us.</Alert>
-          ) : view.days.length === 0 ? (
-            <Alert tone="info">There are no days to choose from just now. We will call you to arrange one.</Alert>
+          ) : view.state === "none" ? (
+            <Alert tone="info">There are no dates for you to look at just now. We will be in touch to arrange them.</Alert>
+          ) : view.state === "accepted" ? (
+            <>
+              <Alert tone="success">
+                Thank you{view.answer?.by ? `, ${view.answer.by}` : ""} - you accepted these dates{view.answer?.at ? ` on ${formatDate(view.answer.at)}` : ""}. We will confirm your booking with you shortly. Please call us if you need to change anything.
+              </Alert>
+              <DatesList days={view.offer.days} />
+            </>
+          ) : view.state === "rejected" ? (
+            <>
+              <Alert tone="info">Thank you for letting us know. You told us these dates do not suit you: “{view.answer?.reason}”. We will get in touch with new dates.</Alert>
+              <p className="row-meta" style={{ marginTop: 12 }}>The dates we offered:</p>
+              <DatesList days={view.offer.days} />
+            </>
           ) : (
             <form onSubmit={submit}>
-              <p style={{ marginBottom: 14 }}>Tick every day that suits you. The more you pick, the sooner we can book you. We will confirm the date with you.</p>
-              <div style={{ display: "grid", gap: 8, marginBottom: 16 }}>
-                {view.days.map((date) => {
-                  const open = view.times?.[date] ?? TIMES; // the halves a crew is free for
-                  const whole = open.every((time) => picked.has(keyOf(date, time)));
-                  return (
-                    <div key={date} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", borderBottom: "1px solid var(--line)", paddingBottom: 8 }}>
-                      <span className="row-title">{dayLabel(date)}</span>
-                      <span style={{ display: "flex", gap: 6 }}>
-                        {open.length === TIMES.length ? (
-                          <button type="button" className={`btn btn-sm ${whole ? "btn-primary" : "btn-ghost"}`} aria-pressed={whole} aria-label={`All day, ${dayLabel(date)}`} onClick={() => toggle(date, TIMES)}>
-                            All day
-                          </button>
-                        ) : null}
-                        {open.map((time) => {
-                          const on = picked.has(keyOf(date, time));
-                          return (
-                            <button key={time} type="button" className={`btn btn-sm ${on ? "btn-primary" : "btn-ghost"}`} aria-pressed={on} aria-label={`${LABEL[time]}, ${dayLabel(date)}`} onClick={() => toggle(date, [time])}>
-                              {time === "morning" ? "AM" : "PM"}
-                            </button>
-                          );
-                        })}
-                      </span>
-                    </div>
-                  );
-                })}
+              <p>We would like to install your system on these dates:</p>
+              <DatesList days={view.offer.days} />
+              <p style={{ margin: "14px 0 8px" }}>Do these dates suit you?</p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
+                <button type="button" aria-pressed={choice === "accept"} className={`btn ${choice === "accept" ? "btn-primary" : "btn-ghost"}`} onClick={() => setChoice("accept")}>
+                  Yes, these dates are fine
+                </button>
+                <button type="button" aria-pressed={choice === "reject"} className={`btn ${choice === "reject" ? "btn-primary" : "btn-ghost"}`} onClick={() => setChoice("reject")}>
+                  No, they do not suit me
+                </button>
               </div>
-              {sent ? (
-                <Alert tone="success">
-                  Thank you - we have your {dayCount} day{dayCount === 1 ? "" : "s"}. We will confirm your installation date. You can change your choice here until then.
-                </Alert>
-              ) : view.answeredAt ? (
-                <Alert tone="info">We already have the days ticked above. Change them if you need to.</Alert>
+              {choice === "reject" ? (
+                <div className="field" style={{ marginBottom: 12 }}>
+                  <label htmlFor="dates-reason">Please tell us why these dates do not suit you</label>
+                  <textarea id="dates-reason" rows={4} value={reason} maxLength={1000} required onChange={(e) => setReason(e.target.value)} />
+                  {fieldErrors.reason ? (
+                    <p className="row-meta" role="alert">
+                      {fieldErrors.reason}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {choice ? (
+                <div className="field">
+                  <label htmlFor="dates-name">Your name</label>
+                  <input id="dates-name" value={name} maxLength={120} required autoComplete="name" onChange={(e) => setName(e.target.value)} />
+                  {fieldErrors.name ? (
+                    <p className="row-meta" role="alert">
+                      {fieldErrors.name}
+                    </p>
+                  ) : null}
+                </div>
               ) : null}
               {sendError ? <Alert tone="danger">{sendError}</Alert> : null}
-              <div className="field">
-                <label htmlFor="dates-name">Your name</label>
-                <input id="dates-name" value={name} maxLength={120} required autoComplete="name" onChange={(e) => setName(e.target.value)} />
-              </div>
-              <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 14 }} disabled={busy || dayCount === 0 || !name.trim()}>
-                {busy ? "Sending…" : dayCount ? `Send ${dayCount} day${dayCount === 1 ? "" : "s"}` : "Tick at least one day"}
+              <button type="submit" className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 14 }} disabled={busy || !canSend}>
+                {busy ? "Sending…" : choice === "accept" ? "Accept these dates" : choice === "reject" ? "Send my reply" : "Choose Yes or No above"}
               </button>
+              <p className="row-meta" style={{ marginTop: 10 }}>You can answer once here. To change your answer afterwards, please call us.</p>
             </form>
           )}
         </div>

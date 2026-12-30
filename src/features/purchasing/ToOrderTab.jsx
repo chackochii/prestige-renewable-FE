@@ -5,9 +5,10 @@
 // Tick the ones to order now, change a quantity, and pick each line's supplier
 // (the product's usual supplier is chosen to start with) - the solar panels can
 // go to one supplier and the batteries to another. "Add a product" puts any
-// other product on the list. "Raise purchase orders" then makes one order per
-// supplier from the ticked lines, each allocated to the requests it answers so
-// the goods are held for the jobs as they arrive.
+// other product on the list. "Ask for quotes" then makes one quote request per
+// supplier from the ticked lines (it becomes that supplier's purchase order once
+// their prices are in), each allocated to the requests it answers so the goods
+// are held for the jobs as they arrive.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ShoppingCart, Trash2 } from "lucide-react";
@@ -114,8 +115,8 @@ function RaiseModal({ rows, unitId, basics, onClose, onRaised }) {
 
   return (
     <Modal
-      title={`Raise ${pending.length} purchase order${pending.length === 1 ? "" : "s"}`}
-      body="One order per supplier. Each goes for approval first; someone other than you approves it before it can be sent."
+      title={`Make ${pending.length} quote request${pending.length === 1 ? "" : "s"}`}
+      body="One per supplier. Send each to its supplier for their prices from Purchase orders → Quotes; once their quote is entered and approved, it goes out as the purchase order."
       className="document"
       onClose={onClose}
       actions={
@@ -124,12 +125,12 @@ function RaiseModal({ rows, unitId, basics, onClose, onRaised }) {
             Cancel
           </button>
           <button type="button" className="btn btn-primary" disabled={saving || !warehouseId || !pending.length} onClick={save}>
-            {saving ? "Raising…" : `Raise ${pending.length} order${pending.length === 1 ? "" : "s"}`}
+            {saving ? "Saving…" : `Make ${pending.length} quote request${pending.length === 1 ? "" : "s"}`}
           </button>
         </>
       }
     >
-      {raised.length ? <Alert tone="success">{raised.map((p) => p.number).join(", ")} raised.</Alert> : null}
+      {raised.length ? <Alert tone="success">{raised.map((p) => p.number).join(", ")} saved as quote requests.</Alert> : null}
       {error ? <Alert tone="danger">{error}</Alert> : null}
       <div className="form-grid">
         <Field label="Deliver to">
@@ -329,7 +330,7 @@ export default function ToOrderTab({ unitId, basics, onChanged, onOrdered }) {
             {chosen.length ? `${chosen.length} selected` : "Tick the lines to order now."}
           </span>
           <button type="button" className="btn btn-primary" disabled={!chosen.length || problems.length > 0} onClick={() => setRaising(true)} title={problems.length ? "Pick a supplier and a quantity for every ticked line" : undefined}>
-            <ShoppingCart size={14} /> Raise purchase orders{chosen.length ? ` (${chosen.length})` : ""}
+            <ShoppingCart size={14} /> Ask for quotes{chosen.length ? ` (${chosen.length})` : ""}
           </button>
         </div>
       ) : null}
@@ -420,7 +421,7 @@ export default function ToOrderTab({ unitId, basics, onChanged, onOrdered }) {
           onClose={() => setRaising(false)}
           onRaised={(orders, { keepOpen = false } = {}) => {
             if (!keepOpen) setRaising(false);
-            setNotice(`${orders.map((p) => p.number).join(", ")} raised — waiting for approval.`);
+            setNotice(`${orders.map((p) => p.number).join(", ")} saved as quote requests — send them to the suppliers from Purchase orders → Quotes.`);
             setRows((rs) => rs.filter((r) => !(r.selected && orders.length && !keepOpen)));
             load();
             onChanged?.();

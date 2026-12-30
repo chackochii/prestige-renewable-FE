@@ -12,14 +12,14 @@
 // mail account of its own. What the crew enter lands on the tasks below as they
 // go, and Crew submitted shows when they finish.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Copy, Mail, MessageCircle, RefreshCw, Send } from "lucide-react";
 import Alert from "@/components/Alert";
 import Badge from "@/components/Badge";
 import Field from "@/components/Field";
 import Modal from "@/components/Modal";
 import { PERMISSIONS } from "@/constants/permissions";
-import { PHOTOS_PER_TASK } from "@/constants/constructionTasks";
+import { MAX_PHOTOS_PER_TASK, MIN_PHOTOS_PER_TASK } from "@/constants/constructionTasks";
 import { COMPANY } from "@/constants/proposalTerms";
 import { openPendingWhatsApp, whatsappNumber, whatsappUrl } from "@/helpers/crewMessage";
 import { formatDate } from "@/helpers/dateTimeHelpers";
@@ -27,18 +27,20 @@ import { oppTitle } from "@/helpers/opportunity";
 import { gmailComposeUrl, mailtoUrl, navigateTab, openMailApp, openPendingTab } from "@/helpers/proposals";
 import { useAuth } from "@/hooks/useAuth";
 import { useCrewCalendar } from "@/hooks/useCrewCalendar";
+import { useAutoRefresh } from "@/hooks/useAutoRefresh";
 
 const FORM_KEY = { onsite: "crew_form_onsite", extras: "crew_form_extras", warranty: "crew_form_warranty" };
 const REFRESH_MS = 20000; // while the crew are working, how often to look for what they have filled in
 const VIA_LABEL = { whatsapp: "WhatsApp", email: "email", gmail: "Gmail" };
 
 // What the crew are asked for on each task, in a line, for the message.
+const TASK_PHOTOS = `${MIN_PHOTOS_PER_TASK} to ${MAX_PHOTOS_PER_TASK} photos`;
 const ASKS = {
-  installation: `the dates it started and finished, notes, ${PHOTOS_PER_TASK} photos`,
-  labelling: `tick the labels fitted, ${PHOTOS_PER_TASK} photos`,
-  commissioning: `tick the commissioning steps, ${PHOTOS_PER_TASK} photos`,
-  cleanup: `tick the clean-up, ${PHOTOS_PER_TASK} photos`,
-  extra_materials: `list the extras used, add photos of them (up to ${PHOTOS_PER_TASK}), upload the bills`,
+  installation: `the dates it started and finished, notes, ${TASK_PHOTOS}`,
+  labelling: `tick the labels fitted, ${TASK_PHOTOS}`,
+  commissioning: `tick the commissioning steps, ${TASK_PHOTOS}`,
+  cleanup: `tick the clean-up, ${TASK_PHOTOS}`,
+  extra_materials: `list the extras used, add photos of them (up to ${MAX_PHOTOS_PER_TASK}), upload the bills`,
   serials: "the serial number and warranty years of each product",
   handover: "who the warranty and documents were given to, and when",
 };
@@ -67,7 +69,7 @@ function progressOf(def, task = {}, record) {
     parts.push(task.noSerials ? "none apply" : `${rows.filter((r) => r.serial?.trim()).length} of ${rows.length} serial numbers`);
   }
   if (def.key === "handover") parts.push(task.sentTo?.trim() ? `given to ${task.sentTo.trim()}` : "not filled in", task.docsSent ? "handed over" : "not yet handed over");
-  if (def.photos || def.key === "extra_materials") parts.push(def.key === "extra_materials" ? plural((task.photos || []).length, "photo") : `${(task.photos || []).length} of ${PHOTOS_PER_TASK} photos`);
+  if (def.photos || def.key === "extra_materials") parts.push(def.key === "extra_materials" ? plural((task.photos || []).length, "photo") : `${plural((task.photos || []).length, "photo")} (at least ${MIN_PHOTOS_PER_TASK})`);
   return parts.join(" · ");
 }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -99,12 +101,8 @@ export default function CrewFormPanel({ tab, defs, opp, record, canEdit, job }) 
   const differs = Boolean(crew) && ((phone.trim() && phone.trim() !== (crew.whatsapp || "")) || (email.trim() && email.trim().toLowerCase() !== (crew.email || "").toLowerCase()));
   const canSaveToCrew = hasPermission(PERMISSIONS.ADMIN_UPDATE) && differs;
 
-  // While the crew are working, look for what they have filled in.
-  useEffect(() => {
-    if (!waiting) return undefined;
-    const id = setInterval(job.refresh, REFRESH_MS);
-    return () => clearInterval(id);
-  }, [waiting, job.refresh]);
+  // While the crew are working, look for what they have filled in (not while this tab is in the background).
+  useAutoRefresh(job.refresh, { intervalMs: REFRESH_MS, enabled: waiting });
 
   const pick = (c) => {
     setForm({ crewId: String(c.id), crewName: c.leadName || c.name, phone: c.whatsapp || "", email: c.email || "" });

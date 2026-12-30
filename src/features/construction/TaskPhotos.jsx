@@ -1,13 +1,17 @@
-// The photos of one construction task: up to PHOTOS_PER_TASK, uploaded to the
-// job's documents and listed on the task. Each is checked as it is added - an
-// image, not too big, not one already on the job - and shown as a thumbnail.
-// Green Deal's task then approves each one.
+// The photos of one construction task: at least `min`, up to `max` (10 to 20 on
+// the four Green Deal tasks), uploaded to the job's documents and listed on the
+// task. Each is checked as it is added - an image, not too big, not one already
+// on the job - and shown as a thumbnail. Green Deal's task then approves them.
+// Removing a photo deletes it from the job and from storage (the server does
+// that when the task saves without it). `locked` (the Green Deal check is
+// complete) leaves the photos as they are: nothing added or removed.
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, Trash2 } from "lucide-react";
 import Alert from "@/components/Alert";
+import Modal from "@/components/Modal";
 import { useImageViewer } from "@/hooks/useImageViewer";
-import { PHOTOS_PER_TASK } from "@/constants/constructionTasks";
+import { MAX_PHOTOS_PER_TASK, MIN_PHOTOS_PER_TASK } from "@/constants/constructionTasks";
 import { compressImage } from "@/helpers/compressImage";
 import { fetchDocumentBlob } from "@/services/api/leadsApi";
 import { uploadOpportunityAttachment } from "@/slices/leadsSlice";
@@ -70,13 +74,15 @@ function photoProblem(file, taken) {
   return "";
 }
 
-export default function TaskPhotos({ opp, t, setT, canEdit, taken = [], max = PHOTOS_PER_TASK, title = "Photos" }) {
+export default function TaskPhotos({ opp, t, setT, canEdit, taken = [], min = MIN_PHOTOS_PER_TASK, max = MAX_PHOTOS_PER_TASK, title = "Photos", locked = false }) {
   const dispatch = useAppDispatch();
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState([]);
+  const [removing, setRemoving] = useState(null); // the photo asked about before it is deleted
   const photos = t.photos || [];
   const room = max - photos.length;
+  const editable = canEdit && !locked;
 
   const add = async (picked) => {
     const picks = [...picked];
@@ -114,14 +120,20 @@ export default function TaskPhotos({ opp, t, setT, canEdit, taken = [], max = PH
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <div className="row-meta">
           {title}: {photos.length} of {max}
+          {min > 1 ? ` (at least ${min})` : ""}
         </div>
-        {canEdit && room > 0 ? (
+        {editable && room > 0 ? (
           <button type="button" className="btn btn-sm btn-ghost" disabled={busy} onClick={() => inputRef.current?.click()}>
             <Camera size={14} /> {busy ? "Uploading…" : "Add photos"}
           </button>
         ) : null}
       </div>
       <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(e) => add(e.target.files)} />
+      {locked ? (
+        <p className="row-meta" style={{ marginTop: 6 }}>
+          These photos have been checked for Green Deal, so they can&apos;t be changed. Reopen the Green Deal photo check to change them.
+        </p>
+      ) : null}
       {problems.length ? (
         <Alert tone="warning" style={{ marginTop: 8 }}>
           {problems.map((p) => (
@@ -138,17 +150,43 @@ export default function TaskPhotos({ opp, t, setT, canEdit, taken = [], max = PH
                 Crew
               </span>
             ) : null}
-            {canEdit ? (
-              <button type="button" className="btn btn-sm btn-ghost thumb-remove" aria-label={`Remove ${p.name}`} onClick={() => setT({ photos: photos.filter((x) => x.id !== p.id) })}>
+            {editable ? (
+              <button type="button" className="btn btn-sm btn-ghost thumb-remove" aria-label={`Remove ${p.name}`} onClick={() => setRemoving(p)}>
                 <Trash2 size={12} />
               </button>
             ) : null}
           </div>
         ))}
-        {Array.from({ length: Math.max(0, room) }).map((_, i) => (
+        {/* An empty box for each photo still needed. */}
+        {Array.from({ length: Math.max(0, min - photos.length) }).map((_, i) => (
           <div key={`e${i}`} style={{ width: "100%", aspectRatio: "1", borderRadius: 8, border: "1px dashed var(--line)" }} aria-hidden />
         ))}
       </div>
+      {removing ? (
+        <Modal
+          title="Delete this photo?"
+          body={`${removing.name} is deleted from this job and from storage. This can't be undone.`}
+          confirmClose={false}
+          onClose={() => setRemoving(null)}
+          actions={
+            <>
+              <button type="button" className="btn btn-ghost" onClick={() => setRemoving(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => {
+                  setT({ photos: photos.filter((x) => x.id !== removing.id) });
+                  setRemoving(null);
+                }}
+              >
+                <Trash2 size={14} /> Delete photo
+              </button>
+            </>
+          }
+        />
+      ) : null}
     </div>
   );
 }

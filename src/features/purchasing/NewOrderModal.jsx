@@ -1,7 +1,8 @@
-// Procurement → Purchase orders → New purchase order: pick a supplier, add the
+// Procurement → Purchase orders → New quote request: pick a supplier, add the
 // products and quantities, add any additional items (freight, consumables - not
-// stocked products), and raise the order for approval. It needs no job —
-// use it for restocking; orders for jobs come from the To order tab.
+// stocked products). It is saved as a quote request to send the supplier; their
+// prices are entered when their quote comes back. It needs no job - use it for
+// restocking; orders for jobs come from the To order tab.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import Alert from "@/components/Alert";
@@ -14,7 +15,6 @@ import { PERMISSIONS } from "@/constants/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { getErrorMessage } from "@/services/api/client";
 import { createPurchaseOrder, listProducts } from "@/services/api/inventoryApi";
-import { formatCurrency } from "@/utils/formatCurrency";
 
 const labelOf = (p) => [p.name, [p.brand, p.model].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
 const blank = () => ({ productId: "", quantity: 1, unitCost: "" });
@@ -74,14 +74,10 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
   };
 
   const byId = useMemo(() => new Map(products.map((p) => [String(p.id), p])), [products]);
-  // The supplier's agreed price for a product, when this person may see costs.
-  const priceFor = (productId) => byId.get(String(productId))?.suppliers?.find((s) => String(s.supplierId) === supplierId)?.unitCost ?? null;
-  const costOf = (l) => (l.unitCost !== "" ? Number(l.unitCost) : priceFor(l.productId));
   const set = (i, patch) => setLines((ls) => ls.map((l, n) => (n === i ? { ...l, ...patch } : l)));
   const filled = lines.filter((l) => l.productId && Number(l.quantity) > 0);
   const setExtra = (i, patch) => setExtras((xs) => xs.map((x, n) => (n === i ? { ...x, ...patch } : x)));
   const filledExtras = extras.filter((x) => x.description.trim() && Number(x.quantity) > 0);
-  const total = filled.reduce((s, l) => s + Number(l.quantity) * (costOf(l) || 0), 0) + filledExtras.reduce((s, x) => s + Number(x.quantity) * (Number(x.unitCost) || 0), 0);
 
   const save = async () => {
     setSaving(true);
@@ -94,12 +90,13 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
           warehouseId: Number(warehouseId),
           eta: eta || undefined,
           notes: notes || undefined,
-          extras: filledExtras.map((x) => ({ description: x.description.trim(), quantity: Number(x.quantity), unitCost: Number(x.unitCost) || 0 })),
-          lines: filled.map((l) => ({ productId: Number(l.productId), quantity: Number(l.quantity), ...(l.unitCost !== "" ? { unitCost: Number(l.unitCost) } : {}) })),
+          // No prices: they come from the supplier's quote.
+          extras: filledExtras.map((x) => ({ description: x.description.trim(), quantity: Number(x.quantity) })),
+          lines: filled.map((l) => ({ productId: Number(l.productId), quantity: Number(l.quantity) })),
         }),
       );
     } catch (err) {
-      setError(getErrorMessage(err, "Could not raise the order."));
+      setError(getErrorMessage(err, "Could not save the quote request."));
     } finally {
       setSaving(false);
     }
@@ -107,8 +104,8 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
 
   return (
     <Modal
-      title="New purchase order"
-      body="It goes for approval first; someone other than you approves it before it can be sent."
+      title="New quote request"
+      body="Saved as a quote request: send it to the supplier for their prices, then record their quote. It is approved once it is priced, before it goes out as the purchase order."
       className="document"
       onClose={onClose}
       actions={
@@ -117,7 +114,7 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
             Cancel
           </button>
           <button type="button" className="btn btn-primary" disabled={saving || !supplierId || !warehouseId || !filled.length} onClick={save}>
-            {saving ? "Raising…" : `Raise order${total ? ` · ${formatCurrency(total)}` : ""}`}
+            {saving ? "Saving…" : "Save quote request"}
           </button>
         </>
       }
@@ -156,14 +153,12 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
             <tr>
               <th>Product</th>
               <th>Quantity</th>
-              <th>Unit cost</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {lines.map((l, i) => {
               const product = byId.get(String(l.productId));
-              const known = priceFor(l.productId);
               return (
                 <tr key={i}>
                   <td>
@@ -178,10 +173,6 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
                   <td>
                     <NumberInput value={l.quantity} min={0} step={product?.trackSerials ? 1 : undefined} onChange={(v) => set(i, { quantity: v })} />
                     {product ? <span className="row-meta">{product.stockUnit}</span> : null}
-                  </td>
-                  <td>
-                    <NumberInput value={l.unitCost} min={0} step={1} onChange={(v) => set(i, { unitCost: v })} />
-                    <span className="row-meta">{l.unitCost === "" && known !== null ? `supplier price ${formatCurrency(known, { withCents: true })}` : "ex GST"}</span>
                   </td>
                   <td>
                     {lines.length > 1 ? (
@@ -206,7 +197,7 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
       ) : null}
 
       <div className="row-meta" style={{ margin: "16px 0 6px" }}>
-        Additional items - freight, consumables or anything that is not a stocked product. They go on the order and its total, and are not received into stock.
+        Additional items - freight, consumables or anything that is not a stocked product. The supplier prices them in their quote; they are not received into stock.
       </div>
       {extras.length ? (
         <div className="table-wrap">
@@ -215,7 +206,6 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
               <tr>
                 <th>Description</th>
                 <th>Quantity</th>
-                <th>Unit cost (ex GST)</th>
                 <th />
               </tr>
             </thead>
@@ -227,9 +217,6 @@ export default function NewOrderModal({ unitId, basics, onClose, onDone }) {
                   </td>
                   <td>
                     <NumberInput value={x.quantity} min={0} onChange={(v) => setExtra(i, { quantity: v })} />
-                  </td>
-                  <td>
-                    <NumberInput value={x.unitCost} min={0} step={1} onChange={(v) => setExtra(i, { unitCost: v })} />
                   </td>
                   <td>
                     <button type="button" className="btn btn-sm btn-ghost" aria-label="Remove item" onClick={() => setExtras((xs) => xs.filter((_, n) => n !== i))}>

@@ -1,8 +1,7 @@
 // The construction stage's tasks, in order. `blocker(t, record)` returns why a
 // task cannot be marked complete yet ("" when it can); `t` is the task's own
 // data, `record` the whole site-works record (see useConstructionJob).
-import { isoDay } from "@/features/construction/tasks/dates";
-import { availabilityOf } from "@/helpers/customerDates";
+import { offerBlocker } from "@/helpers/customerDates";
 import { crewIdsOf } from "@/helpers/crewTeam";
 
 const allTicked = (items) => (t) => (items.every((i) => t.checked?.[i.key]) ? "" : "Tick every item first.");
@@ -49,22 +48,20 @@ export const CONSTRUCTION_TASKS = [
     key: "customer_slots",
     label: "Customer dates",
     title: "Customer dates",
-    description: "The days the customer can do: tick them on the phone, or let the customer pick from a link.",
-    blocker: (t) => (availabilityOf(t).length ? "" : "Record at least one day the customer can do."),
+    description: "Book the crew on the dates you want, then send them to the customer. They can only accept the dates, or reject them and tell you why.",
+    // A job locked before offers existed has nothing to accept: its dates were agreed the old way.
+    blocker: (t, r) => (r.tasks.lock_crew?.lockedAt && !t.offers?.length ? "" : offerBlocker(t)),
   },
   {
     key: "lock_crew",
     label: "Lock crew & date",
     title: "Lock crew & date",
-    description: "Book the crew on the customer's days.",
+    description: "Once the customer has accepted the dates, lock the crew in.",
     blocker: (t, r) => {
       if (!t.lockedAt) return "Lock the crew and dates first.";
       if (!r.installWindowStart || !r.installWindowEnd) return "Set the install start and end dates.";
       if (r.installWindowEnd < r.installWindowStart) return "The window ends before it starts.";
       if (r.crew.length === 0) return "Book at least one crew day.";
-      const canDo = new Set(availabilityOf(r.tasks.customer_slots).map((s) => s.date));
-      const today = isoDay(new Date());
-      if (r.crew.some((b) => b.date >= today && !canDo.has(b.date))) return "A booked day is not one the customer can do: update the booking.";
       return "";
     },
   },
@@ -151,17 +148,22 @@ export const CONSTRUCTION_TASKS = [
   },
 ];
 
-// Photos: each of these four tasks needs PHOTOS_PER_TASK photos before it can be
-// completed; the Green Deal task then checks every one of them.
-export const PHOTOS_PER_TASK = 10;
+// Photos: each of these four tasks needs at least MIN_PHOTOS_PER_TASK photos (and
+// takes up to MAX_PHOTOS_PER_TASK) before it can be completed. The Green Deal task
+// then needs at least MIN_PHOTOS_PER_TASK of each approved; completing it deletes
+// the ones not approved, and the four tasks' photos stay as they are until it is
+// reopened. The server checks the same (prestige-be construction/photoRules.js).
+export const MIN_PHOTOS_PER_TASK = 10;
+export const MAX_PHOTOS_PER_TASK = 20;
 export const PHOTO_TASKS = ["installation", "labelling", "commissioning", "cleanup"];
+const morePhotos = (missing) => `Add ${missing} more photo${missing === 1 ? "" : "s"} (at least ${MIN_PHOTOS_PER_TASK} needed).`;
 for (const def of CONSTRUCTION_TASKS) {
   if (!PHOTO_TASKS.includes(def.key)) continue;
   const base = def.blocker;
-  def.photos = PHOTOS_PER_TASK;
+  def.photos = true;
   def.blocker = (t, r) => {
-    const missing = PHOTOS_PER_TASK - (t.photos || []).length;
-    return base(t, r) || (missing > 0 ? `Add ${missing} more photo${missing === 1 ? "" : "s"} (${PHOTOS_PER_TASK} needed).` : "");
+    const missing = MIN_PHOTOS_PER_TASK - (t.photos || []).length;
+    return base(t, r) || (missing > 0 ? morePhotos(missing) : "");
   };
 }
 const greenDeal = CONSTRUCTION_TASKS.find((d) => d.key === "green_deal_photos");
@@ -169,18 +171,38 @@ greenDeal.blocker = (t, r) => {
   for (const key of PHOTO_TASKS) {
     const photos = r.tasks[key]?.photos || [];
     const label = CONSTRUCTION_TASKS.find((d) => d.key === key).label;
-    if (photos.length < PHOTOS_PER_TASK) return `${label}: add ${PHOTOS_PER_TASK - photos.length} more photo(s) first.`;
-    if (photos.some((p) => !p.valid)) return `${label}: approve every photo for Green Deal.`;
+    if (photos.length < MIN_PHOTOS_PER_TASK) return `${label}: add ${MIN_PHOTOS_PER_TASK - photos.length} more photo(s) first.`;
+    const approved = photos.filter((p) => p.valid).length;
+    if (approved < MIN_PHOTOS_PER_TASK) return `${label}: approve at least ${MIN_PHOTOS_PER_TASK - approved} more photo(s).`;
   }
   return t.uploaded ? "" : "Tick that the photos are uploaded.";
 };
+
+/** Whether the Green Deal check is complete, which fixes the four tasks' photos. */
+export const greenDealLocked = (tasks = {}) => Boolean(tasks.green_deal_photos?.done);
+
+/** The photos on the four tasks that are not approved: what completing the Green Deal check deletes. */
+export const unapprovedPhotos = (tasks = {}) => PHOTO_TASKS.flatMap((key) => (tasks[key]?.photos || []).filter((p) => !p.valid).map((p) => ({ ...p, taskKey: key })));
+
+/**
+ * The tasks with the Green Deal check completed: done, and the photos not
+ * approved taken off the four tasks (their files are deleted when it saves).
+ */
+export function completeGreenDeal(tasks, doneAt = new Date().toISOString()) {
+  const next = { ...tasks, green_deal_photos: { ...tasks.green_deal_photos, done: true, doneAt } };
+  for (const key of PHOTO_TASKS) {
+    const photos = tasks[key]?.photos || [];
+    if (photos.some((p) => !p.valid)) next[key] = { ...tasks[key], photos: photos.filter((p) => p.valid) };
+  }
+  return next;
+}
 
 /**
  * What the crew sees: five tabs, each holding the tasks above that belong
  * together. The tasks keep their own record keys, so nothing saved is lost.
  */
 export const CONSTRUCTION_TABS = [
-  { key: "scheduling", label: "Crew & dates", title: "Crew and dates", description: "Find a crew, record the days the customer can do and book the crew on them.", tasks: ["crew_availability", "customer_slots", "lock_crew"] },
+  { key: "scheduling", label: "Crew & dates", title: "Crew and dates", description: "Pick the crew, offer the customer the install dates (they accept or reject them) and lock the dates in.", tasks: ["crew_availability", "customer_slots", "lock_crew"] },
   { key: "prestart", label: "Pre-start", title: "Before leaving for site", description: "Job pack, bill of quantities, tools and safety paperwork.", tasks: ["job_details", "boq_signoff", "tools", "swms"] },
   { key: "onsite", label: "Install & commission", title: "Install and commission", description: "The work on site, from the first panel to a clean driveway.", tasks: ["installation", "labelling", "commissioning", "cleanup", "green_deal_photos"] },
   { key: "extras", label: "Extra materials", title: "Extra materials", description: "Anything used beyond the accepted quote.", tasks: ["extra_materials"] },

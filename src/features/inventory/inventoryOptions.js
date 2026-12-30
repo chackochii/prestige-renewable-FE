@@ -39,6 +39,8 @@ export const warehouseKind = (key) => WAREHOUSE_KINDS.find((k) => k.key === key)
 
 export const PO_STATUSES = {
   draft: { label: "Draft", tone: "neutral" },
+  quote_requested: { label: "Quote requested", tone: "info" },
+  quote_received: { label: "Quote received", tone: "warning" },
   sent: { label: "Sent", tone: "info" },
   confirmed: { label: "Confirmed", tone: "info" },
   scheduled: { label: "Delivery booked", tone: "gold" },
@@ -46,7 +48,9 @@ export const PO_STATUSES = {
   rejected: { label: "Rejected by supplier", tone: "danger" },
 };
 export const poStatus = (po) => {
-  if (po.status === "draft") return po.source === "inventory" && !po.approved ? { label: "Awaiting approval", tone: "warning" } : { label: po.source === "inventory" ? "Approved — to send" : "Draft", tone: po.source === "inventory" ? "gold" : "neutral" };
+  // An order raised in Procurement starts as a quote request; approval comes once the supplier's prices are in.
+  if (po.status === "draft") return po.source === "inventory" ? { label: "Quote request · not sent", tone: "neutral" } : { label: "Draft", tone: "neutral" };
+  if (po.status === "quote_received") return po.approved ? { label: "Approved — to send", tone: "gold" } : { label: "Quote received · awaiting approval", tone: "warning" };
   if (po.status !== "delivered" && po.receivedPct > 0) return { label: `Part received (${po.receivedPct}%)`, tone: "warning" };
   if (po.status === "confirmed" && po.supplierResponse?.decision === "accepted") return { label: "Accepted by supplier", tone: "success" };
   return PO_STATUSES[po.status] ?? { label: po.status, tone: "neutral" };

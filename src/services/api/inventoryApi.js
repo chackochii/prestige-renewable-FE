@@ -184,7 +184,26 @@ export async function respondToPurchaseOrder(token, body) {
   return unwrap(await apiClient.post(`/public/purchase-orders/${encodeURIComponent(token)}/respond`, body));
 }
 
-/** action: approve | send | link | reopen | status | receive - send and link also return linkToken, the supplier's link. */
+/** The supplier's quote file on an order, before it is sent as a purchase order (replaces any earlier one) → the order. */
+export async function uploadPurchaseOrderQuote(id, file) {
+  const body = new FormData();
+  body.append("file", file);
+  return unwrap(await apiClient.post(`/inventory/purchase-orders/${id}/quote-file`, body, { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 }));
+}
+
+export async function removePurchaseOrderQuote(id) {
+  return unwrap(await apiClient.delete(`/inventory/purchase-orders/${id}/quote-file`));
+}
+
+/** The quote file itself, fetched with the person's sign-in. */
+export async function fetchPurchaseOrderQuoteBlob(id) {
+  return (await apiClient.get(`/inventory/purchase-orders/${id}/quote-file`, { responseType: "blob", timeout: 60000 })).data;
+}
+
+/**
+ * action: request-quote | quote | approve | send | link | reopen | status | receive.
+ * quote takes { lines: [{ lineId, quantity, unitCost }], extras?, supplierQuoteRef? }; send and link also return linkToken, the supplier's link.
+ */
 export async function purchaseOrderAction(id, action, body = {}) {
   return unwrap(await apiClient.post(`/inventory/purchase-orders/${id}/${action}`, body));
 }

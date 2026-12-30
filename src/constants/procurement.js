@@ -21,6 +21,8 @@ export const LINE_STATES = {
 
 export const PO_STATUSES = {
   draft: { label: "Draft", tone: "neutral" },
+  quote_requested: { label: "Quote requested", tone: "info" },
+  quote_received: { label: "Quote received", tone: "warning" },
   sent: { label: "Sent", tone: "info" },
   confirmed: { label: "Confirmed", tone: "info" },
   scheduled: { label: "Delivery booked", tone: "gold" },

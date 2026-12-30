@@ -79,7 +79,7 @@ export default function CrewAvailabilityTask({ t, setT, canEdit }) {
 
       <h3 style={{ margin: "20px 0 8px" }}>Which crews do this job?</h3>
       <p className="row-meta" style={{ marginBottom: 8 }}>
-        Tick one crew, or several to work the job together. Booking them on the customer's days is the Lock crew &amp; date step.
+        Tick one crew, or several to work the job together. You book them on dates and offer those to the customer in the next step (Customer dates).
       </p>
       {gone?.length ? <Alert tone="warning">A crew chosen before is no longer active. Untick it, or pick another.</Alert> : null}
       {activeCrews.length === 0 ? (

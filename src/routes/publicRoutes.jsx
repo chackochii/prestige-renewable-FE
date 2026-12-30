@@ -2,22 +2,28 @@
 // page is served on "/" by RequireAuth when nobody is signed in (see
 // adminRoutes.jsx).
 
+import { lazy } from "react";
 import PublicLayout from "@/layouts/publicLayout";
-import EnquiryPage from "@/pages/public/EnquiryPage";
-import ReferPage from "@/pages/public/ReferPage";
 import LoginPage from "@/pages/public/LoginPage";
 import LogoutPage from "@/pages/public/LogoutPage";
-import SiteVisitPage from "@/pages/public/SiteVisitPage";
-import ProposalPage from "@/pages/public/ProposalPage";
-import PurchaseOrderPage from "@/pages/public/PurchaseOrderPage";
-import CrewFormPage from "@/pages/public/CrewFormPage";
-import ClientDocumentPage from "@/pages/public/ClientDocumentPage";
-import FeedbackPage from "@/pages/public/FeedbackPage";
-import CrewPreStartPage from "@/pages/public/CrewPreStartPage";
-import CustomerInvoicePage from "@/pages/public/CustomerInvoicePage";
-import CustomerDatesPage from "@/pages/public/CustomerDatesPage";
 import RouteErrorPage from "@/pages/public/RouteErrorPage";
 import { RedirectIfAuthenticated } from "./routeGuards";
+
+// Only sign-in, sign-out and the error page ship with the first download. Every other screen
+// here is opened by a customer, supplier or crew from a link (staff almost never), so it loads
+// when that link is opened instead of weighing down every staff sign-in. PublicLayout holds the
+// Suspense fallback shown while one downloads.
+const EnquiryPage = lazy(() => import("@/pages/public/EnquiryPage"));
+const ReferPage = lazy(() => import("@/pages/public/ReferPage"));
+const SiteVisitPage = lazy(() => import("@/pages/public/SiteVisitPage"));
+const ProposalPage = lazy(() => import("@/pages/public/ProposalPage"));
+const PurchaseOrderPage = lazy(() => import("@/pages/public/PurchaseOrderPage"));
+const CrewFormPage = lazy(() => import("@/pages/public/CrewFormPage"));
+const ClientDocumentPage = lazy(() => import("@/pages/public/ClientDocumentPage"));
+const FeedbackPage = lazy(() => import("@/pages/public/FeedbackPage"));
+const CrewPreStartPage = lazy(() => import("@/pages/public/CrewPreStartPage"));
+const CustomerInvoicePage = lazy(() => import("@/pages/public/CustomerInvoicePage"));
+const CustomerDatesPage = lazy(() => import("@/pages/public/CustomerDatesPage"));
 
 export const publicRoutes = [
   {

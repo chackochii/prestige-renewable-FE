@@ -1,7 +1,9 @@
 // The crew's form at /crew-form/:token - the link in the WhatsApp message or
 // email the office sent. No sign-in: the token names this one job's form. Three
 // tabs of construction send one:
-//   Install & commission - dates and notes, ticks, 10 photos for each section
+//   Install & commission - dates and notes, ticks, 10 to 20 photos for each
+//                          section (fixed once the office has checked them
+//                          for Green Deal)
 //   Extra materials      - the extras used, their photos, and the bills
 //   Warranty & handover  - serial numbers and warranty years, and the handover
 // Everything typed saves as it is entered; photos and bills upload one at a
@@ -53,6 +55,13 @@ function fileProblem(file, taken, kind) {
 /** The rows of an entry as they would be sent: only what is filled in. */
 const filled = (rows = []) => rows.filter((r) => String(r.description ?? "").trim());
 
+/** What a section short of photos is asked for (worded as the server does). */
+function photoNeed(rule, missing) {
+  if (rule.min === rule.max) return `Add ${plural(missing, "more photo")} (${rule.min} needed).`;
+  if (rule.min === 1) return "Add at least 1 photo.";
+  return `Add ${plural(missing, "more photo")} (at least ${rule.min} needed).`;
+}
+
 /** What a section still needs, from what is on screen now (the same rules the office's Mark complete uses). */
 function needsOf(section, entry, photos, bills) {
   const out = [];
@@ -66,7 +75,7 @@ function needsOf(section, entry, photos, bills) {
   if (section.extras && !noExtras && !filled(entry.extras).length) out.push("List the extras used, or tick that none were needed.");
   if (section.photoRule && !noExtras) {
     const missing = section.photoRule.min - photos.length;
-    if (missing > 0) out.push(section.photoRule.min === section.photoRule.max ? `Add ${plural(missing, "more photo")} (${section.photoRule.min} needed).` : `Add at least ${plural(section.photoRule.min, "photo")}.`);
+    if (missing > 0) out.push(photoNeed(section.photoRule, missing));
   }
   if (section.billRule && !noExtras && bills.length < section.billRule.min) out.push("Upload the bill for the extra materials.");
   if (section.serials && !entry.noSerials && !(entry.serials || []).some((r) => String(r.serial ?? "").trim())) out.push("Add the serial numbers, or tick that none apply.");
@@ -197,6 +206,7 @@ function PhotoBox({ token, section, photos, taken, disabled, previews, onList })
         ) : null}
       </div>
       <input ref={up.inputRef} type="file" accept="image/*" multiple hidden onChange={(e) => up.add(e.target.files)} />
+      {section.photosLocked ? <p className="row-meta" style={{ marginTop: 6 }}>{section.photosLocked}</p> : null}
       <Problems problems={up.problems} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(88px, 1fr))", gap: 10, marginTop: 10 }}>
         {photos.map((p) => (
@@ -566,7 +576,7 @@ export default function CrewFormPage() {
                   {s.serials ? <SerialsFields section={s} entry={entry} off={off} change={change} /> : null}
                   {s.handover ? <HandoverFields section={s} entry={entry} off={off} change={change} /> : null}
 
-                  {s.photoRule && !noExtras ? <PhotoBox token={token} section={s} photos={myPhotos} taken={allPhotos} disabled={off} previews={previews} onList={(list) => setPhotos((prev) => ({ ...prev, [s.key]: list }))} /> : null}
+                  {s.photoRule && !noExtras ? <PhotoBox token={token} section={s} photos={myPhotos} taken={allPhotos} disabled={off || Boolean(s.photosLocked)} previews={previews} onList={(list) => setPhotos((prev) => ({ ...prev, [s.key]: list }))} /> : null}
                   {s.billRule && !noExtras ? <BillsBox token={token} section={s} bills={myBills} disabled={off} onList={(list) => setBills((prev) => ({ ...prev, [s.key]: list }))} /> : null}
                   {!off && left.length ? <p className="row-meta" style={{ marginTop: 10 }}>Still to do: {left.join(" ")}</p> : null}
                 </section>

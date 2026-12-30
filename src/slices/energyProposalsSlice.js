@@ -31,7 +31,7 @@ export const deleteEnergyProposal = thunk("energyProposals/delete", async ({ opp
   return id;
 });
 
-const initialState = { oppId: null, list: [], listStatus: "idle", options: null, current: null, error: null };
+const initialState = { oppId: null, list: [], listStatus: "idle", listRequestId: null, options: null, current: null, error: null };
 
 /** The list row a full proposal reads as. */
 const rowOf = (p) => ({
@@ -75,17 +75,21 @@ const energyProposalsSlice = createSlice({
           state.options = null;
         }
         state.oppId = action.meta.arg;
+        state.listRequestId = action.meta.requestId; // an older answer arriving later is dropped
         state.listStatus = "loading";
       })
       .addCase(fetchEnergyProposals.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return; // a record opened since: this list is not its own
         state.listStatus = "succeeded";
-        state.list = action.payload;
+        state.list = action.payload ?? [];
       })
       .addCase(fetchEnergyProposals.rejected, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.listStatus = "failed";
         state.error = action.payload;
       })
       .addCase(fetchProposalOptions.fulfilled, (state, action) => {
+        if (state.oppId !== null && action.meta.arg !== state.oppId) return;
         state.options = action.payload;
       })
       .addCase(deleteEnergyProposal.fulfilled, (state, action) => {

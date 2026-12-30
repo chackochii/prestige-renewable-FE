@@ -9,6 +9,7 @@ const initialState = {
   total: 0, // across every page matching the search
   activeAdmins: 0, // active administrators in the unit, whatever page is open
   query: null,
+  listRequestId: null, // the newest accounts request; an older answer arriving later is dropped
   status: "idle",
   error: null,
   // Names-only directory of the current unit, for pickers (see useUnitUsers).
@@ -102,11 +103,13 @@ const employeeSlice = createSlice({
   reducers: {},
   extraReducers: (builder) => {
     builder
-      .addCase(fetchUsers.pending, (state) => {
+      .addCase(fetchUsers.pending, (state, action) => {
         state.status = "loading";
         state.error = null;
+        state.listRequestId = action.meta.requestId;
       })
       .addCase(fetchUsers.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.status = "succeeded";
         state.items = action.payload.items;
         state.total = action.payload.total;
@@ -114,6 +117,7 @@ const employeeSlice = createSlice({
         state.query = action.payload.query;
       })
       .addCase(fetchUsers.rejected, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.status = "failed";
         state.error = action.payload;
         // Recorded as asked, so the page does not ask again on its own: it

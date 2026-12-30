@@ -13,6 +13,7 @@ const initialState = {
   unapproved: [], // live campaigns without an approved brief, across every page
   totals: null,
   query: null,
+  listRequestId: null, // the newest campaigns request; an older answer arriving later is dropped
   status: "idle",
   error: null,
   googleAds: { setup: null, connections: [], unitId: null, status: "idle", error: null },
@@ -54,8 +55,10 @@ const marketingSlice = createSlice({
         state.status = "loading";
         state.error = null;
         state.query = action.meta.arg ?? null;
+        state.listRequestId = action.meta.requestId;
       })
       .addCase(fetchCampaigns.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.status = "succeeded";
         state.items = action.payload.items;
         state.total = action.payload.total ?? action.payload.items.length;
@@ -64,6 +67,7 @@ const marketingSlice = createSlice({
         state.totals = action.payload.totals ?? null;
       })
       .addCase(fetchCampaigns.rejected, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.status = "failed";
         state.error = action.payload ?? "Could not load the campaigns.";
       })

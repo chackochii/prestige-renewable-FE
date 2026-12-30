@@ -11,6 +11,7 @@ import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { addReceipt, createPayment, getInvoicePlan, getPaymentSummary, listPayments, reviewReceipt, saveInvoicePlan, updatePayment } from "@/services/api/invoicingApi";
 import { listOpportunities } from "@/services/api/leadsApi";
 import { PAGE_SIZE } from "@/helpers/pagination";
+import { logout } from "./authSlice";
 
 // A job can be invoiced once the customer has accepted the proposal, which moves it to Approvals.
 export const ACCEPTED_STAGE = 5;
@@ -100,9 +101,12 @@ const upsert = (state, payment) => {
   }
 };
 
+// One person's invoices must not stay in memory for the next person to sign in on this tab.
+const freshState = () => ({ unitId: null, summary: null, views: freshViews(), plans: {} });
+
 const invoicingSlice = createSlice({
   name: "invoicing",
-  initialState: { unitId: null, summary: null, views: freshViews(), plans: {} },
+  initialState: freshState(),
   reducers: {},
   extraReducers: (builder) => {
     builder
@@ -138,7 +142,8 @@ const invoicingSlice = createSlice({
       })
       .addCase(savePlan.fulfilled, (state, { payload }) => {
         state.plans[payload.opportunityId] = payload;
-      });
+      })
+      .addCase(logout, () => freshState());
   },
 });
 

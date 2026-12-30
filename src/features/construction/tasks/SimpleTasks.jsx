@@ -12,7 +12,7 @@ import VariationQuote from "@/features/construction/VariationQuote";
 import { useProcurementJob } from "@/hooks/useProcurementJob";
 import { uploadOpportunityAttachment } from "@/slices/leadsSlice";
 import { useAppDispatch } from "@/store";
-import { PHOTOS_PER_TASK } from "@/constants/constructionTasks";
+import { MAX_PHOTOS_PER_TASK, MIN_PHOTOS_PER_TASK } from "@/constants/constructionTasks";
 import { PhotoThumb } from "@/features/construction/TaskPhotos";
 import StoredFileLink from "@/components/StoredFileLink";
 
@@ -191,9 +191,12 @@ const PHOTO_GROUPS = [
   { key: "cleanup", label: "Site clean-up" },
 ];
 
-// Green Deal's check of the photos taken in the four tasks above: ten each, every
-// one looked at and approved, before they are uploaded to Green Deal.
-export function GreenDealPhotosTask({ opp, t, setT, canEdit, record, update }) {
+// Green Deal's check of the photos taken in the four tasks above: at least ten
+// of each looked at and approved before they are uploaded to Green Deal. Marking
+// the check complete deletes the ones not approved (TaskSection asks first);
+// after that the approvals stay as they are until the check is reopened.
+export function GreenDealPhotosTask({ opp, t, setT, canEdit: mayEdit, record, update }) {
+  const canEdit = mayEdit && !t.done;
   const setValid = (taskKey, id, valid) =>
     update((prev) => ({
       tasks: { ...prev.tasks, [taskKey]: { ...prev.tasks[taskKey], photos: (prev.tasks[taskKey]?.photos || []).map((p) => (p.id === id ? { ...p, valid } : p)) } },
@@ -210,13 +213,17 @@ export function GreenDealPhotosTask({ opp, t, setT, canEdit, record, update }) {
     const photos = record.tasks[g.key]?.photos || [];
     return { ...g, photos, approved: photos.filter((p) => p.valid).length };
   });
-  const allGood = totals.every((g) => g.photos.length >= PHOTOS_PER_TASK && g.approved === g.photos.length);
+  const allGood = totals.every((g) => g.approved >= MIN_PHOTOS_PER_TASK);
   const toApprove = totals.reduce((sum, g) => sum + g.photos.length - g.approved, 0);
   return (
     <div>
       <ConstructionMaterialsPanel opp={opp} />
       <h4 style={{ margin: "16px 0 6px" }}>Photo check for Green Deal</h4>
-      <p className="row-meta">Each task needs {PHOTOS_PER_TASK} clear photos. Look at every one and approve it, or approve a whole task once you have checked them.</p>
+      <p className="row-meta">
+        Each task needs at least {MIN_PHOTOS_PER_TASK} approved photos (up to {MAX_PHOTOS_PER_TASK} can be added). Look at every one and approve the good ones, or approve a whole task once you have checked them.
+        Photos you don&apos;t approve are deleted from the job when this check is marked complete.
+      </p>
+      {t.done ? <p className="row-meta">This check is complete, so the photos and approvals can&apos;t be changed. Reopen it to change them.</p> : null}
       {canEdit ? (
         <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 8 }} disabled={toApprove === 0} onClick={() => approveAll(PHOTO_GROUPS.map((g) => g.key))}>
           <CheckCheck size={14} /> Approve all photos{toApprove ? ` (${toApprove})` : ""}
@@ -228,7 +235,7 @@ export function GreenDealPhotosTask({ opp, t, setT, canEdit, record, update }) {
             <span className="row-title">{g.label}</span>
             <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span className="row-meta">
-                {g.photos.length} of {PHOTOS_PER_TASK} photos · {g.approved} approved
+                {g.photos.length} photo{g.photos.length === 1 ? "" : "s"} · {g.approved} approved (at least {MIN_PHOTOS_PER_TASK} needed)
               </span>
               {canEdit && g.approved < g.photos.length ? (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => approveAll([g.key])}>
@@ -237,7 +244,15 @@ export function GreenDealPhotosTask({ opp, t, setT, canEdit, record, update }) {
               ) : null}
             </span>
           </div>
-          {g.photos.length < PHOTOS_PER_TASK ? <Alert tone="warning">Add {PHOTOS_PER_TASK - g.photos.length} more photo(s) in {g.label}.</Alert> : null}
+          {g.photos.length < MIN_PHOTOS_PER_TASK ? (
+            <Alert tone="warning">
+              Add {MIN_PHOTOS_PER_TASK - g.photos.length} more photo(s) in {g.label}.
+            </Alert>
+          ) : g.approved < MIN_PHOTOS_PER_TASK ? (
+            <Alert tone="warning">
+              Approve at least {MIN_PHOTOS_PER_TASK - g.approved} more photo(s) in {g.label}.
+            </Alert>
+          ) : null}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(110px, 1fr))", gap: 10, marginTop: 8 }}>
             {g.photos.map((p) => (
               <div key={p.id} style={{ display: "grid", gap: 4 }}>
@@ -252,7 +267,12 @@ export function GreenDealPhotosTask({ opp, t, setT, canEdit, record, update }) {
           </div>
         </div>
       ))}
-      {allGood ? <Alert tone="success">Every photo is in and approved - ready for Green Deal.</Alert> : null}
+      {allGood ? (
+        <Alert tone="success">
+          Every task has at least {MIN_PHOTOS_PER_TASK} approved photos - ready for Green Deal.
+          {toApprove ? ` ${toApprove} photo${toApprove === 1 ? " is" : "s are"} not approved and will be deleted when this check is marked complete.` : ""}
+        </Alert>
+      ) : null}
       <Tick label="Installation photos uploaded to Green Deal" checked={t.uploaded} disabled={!canEdit || !allGood} onChange={(uploaded) => setT({ uploaded })} />
     </div>
   );

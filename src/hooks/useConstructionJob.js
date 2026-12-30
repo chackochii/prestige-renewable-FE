@@ -5,13 +5,14 @@
 //
 // update(patch | fn(prev) → patch) changes the record on screen at once and
 // saves what changed a moment later. The install window and the booked crew
-// days are not saved that way: they go through lockSchedule / releaseSchedule,
-// and the customer's days through changeDates (or the customer's own link),
-// which the server checks against the crew calendar. Each of those returns the
-// saved record.
+// days are not saved that way: the dates offered to the customer go through
+// offerDates (which holds the crew's days), the customer's answer through
+// answerDates (or the customer's own link), and the lock through lockSchedule /
+// releaseSchedule, which the server checks against the crew calendar. Each of
+// those returns the saved record.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { changeCustomerDates, getCcewLink, getCustomerDatesLink, getConstruction, getCrewFormLink, getPreStartLink, lockCrewSchedule, releaseCrewSchedule, saveConstruction, sendCrewForm, sendPreStartPack, shareCcewWithClient, shareCustomerDates } from "@/services/api/constructionApi";
+import { answerCustomerDates, getCcewLink, getCustomerDatesLink, getConstruction, getCrewFormLink, getPreStartLink, lockCrewSchedule, offerCustomerDates, releaseCrewSchedule, saveConstruction, sendCrewForm, sendPreStartPack, shareCcewWithClient, shareCustomerDates } from "@/services/api/constructionApi";
 import { useNotifications } from "@/hooks/useNotifications";
 
 const keyOf = (id) => `prestige.construction.${id}`; // where the record was kept in the browser before the server
@@ -30,7 +31,7 @@ const SETTABLE = ["electricalContractor", "civilContractor", "variations"];
 // Written only by the server's own calls (slots, the lock, the pre-start send and the crew's approvals).
 const CREW_FORM_FIELDS = ["crewId", "crewName", "phone", "email", "via", "sentAt", "sentBy", "sentById", "submittedAt", "submittedBy", "sends"];
 const SERVER_OWNED = {
-  customer_slots: ["slots", "source", "confirmedId", "confirmedAt", "confirmedBy", "offeredAt", "offeredBy", "linkSentAt", "linkSentBy", "linkSentById", "sends"],
+  customer_slots: ["offers", "slots", "source", "confirmedId", "confirmedAt", "confirmedBy", "offeredAt", "offeredBy", "linkSentAt", "linkSentBy", "linkSentById", "sends"],
   lock_crew: ["lockedAt", "lockedBy"],
   share_docs: ["ccewShare"],
   prestart_pack: ["crewId", "crewName", "phone", "sentAt", "sentBy", "sentById", "crew", "submittedAt"],
@@ -81,7 +82,6 @@ const takeBrowserRecord = (id) => {
 
 export function useConstructionJob(opportunityId) {
   const [record, setRecord] = useState(emptyConstruction);
-  const [slotCrews, setSlotCrews] = useState({});
   const [status, setStatus] = useState("loading"); // loading | ready | failed
   const [error, setError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -99,7 +99,6 @@ export function useConstructionJob(opportunityId) {
     const next = { ...emptyConstruction(), ...data.record };
     recordRef.current = next;
     setRecord(next);
-    setSlotCrews(data.slotCrews || {});
   }, []);
 
   const load = useCallback(async () => {
@@ -201,11 +200,13 @@ export function useConstructionJob(opportunityId) {
     },
     [flush, take],
   );
-  // The customer's days: changed by the office, or picked by the customer from the link (share and link return linkToken).
-  const changeDates = useCallback((changes) => run(() => changeCustomerDates(opportunityId, changes)), [run, opportunityId]);
+  // The install dates offered to the customer, who accepts or rejects them on the link (share and link return linkToken);
+  // answerDates writes down an answer the customer gave by phone.
+  const offerDates = useCallback((body) => run(() => offerCustomerDates(opportunityId, body)), [run, opportunityId]);
+  const answerDates = useCallback((body) => run(() => answerCustomerDates(opportunityId, body)), [run, opportunityId]);
   const shareDates = useCallback((body) => run(() => shareCustomerDates(opportunityId, body)), [run, opportunityId]);
   const datesLink = useCallback(() => run(() => getCustomerDatesLink(opportunityId)), [run, opportunityId]);
-  const lockSchedule = useCallback((body) => run(() => lockCrewSchedule(opportunityId, body)), [run, opportunityId]);
+  const lockSchedule = useCallback(() => run(() => lockCrewSchedule(opportunityId)), [run, opportunityId]);
   const releaseSchedule = useCallback(() => run(() => releaseCrewSchedule(opportunityId)), [run, opportunityId]);
   // Crew forms (tab: "onsite" | "extras" | "warranty"): the send is recorded on the job with the number or address used; both return the record and linkToken.
   const sendForm = useCallback((tab, body) => run(() => sendCrewForm(opportunityId, tab, body)), [run, opportunityId]);
@@ -239,8 +240,8 @@ export function useConstructionJob(opportunityId) {
     saveError,
     clearSaveError: () => setSaveError(""),
     reload: load,
-    slotCrews,
-    changeDates,
+    offerDates,
+    answerDates,
     shareDates,
     datesLink,
     lockSchedule,

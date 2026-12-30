@@ -11,6 +11,7 @@ const initialState = {
   total: 0,
   unread: 0,
   query: null,
+  listRequestId: null, // the newest list request; an older answer arriving later is dropped
   status: "idle",
   error: null,
   events: [], // catalogue from the API, for labels and the filter
@@ -93,8 +94,10 @@ const inboxSlice = createSlice({
         state.status = "loading";
         state.error = null;
         state.query = action.meta.arg ?? {};
+        state.listRequestId = action.meta.requestId;
       })
       .addCase(fetchNotifications.fulfilled, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.status = "succeeded";
         state.items = action.payload.items;
         state.total = action.payload.total;
@@ -102,6 +105,7 @@ const inboxSlice = createSlice({
         state.query = action.payload.query;
       })
       .addCase(fetchNotifications.rejected, (state, action) => {
+        if (action.meta.requestId !== state.listRequestId) return;
         state.status = "failed";
         state.error = action.payload;
       })

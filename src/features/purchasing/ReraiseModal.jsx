@@ -18,16 +18,17 @@ export default function ReraiseModal({ po, suppliers, onClose, onDone }) {
     setSaving(true);
     setError("");
     try {
-      await purchaseOrderAction(po.id, "reopen");
+      // A fresh quote request for the new supplier: the old supplier's prices and quote file go.
+      await purchaseOrderAction(po.id, "reopen", { fresh: true });
       try {
         await updatePurchaseOrder(po.id, {
           supplierId,
-          // No unitCost: the new supplier's own prices apply.
+          // No unitCost: the new supplier quotes their own prices.
           lines: po.lines.map((l) => ({ productId: l.productId, quantity: l.quantity, allocations: (l.allocations ?? []).map((a) => ({ requestId: a.requestId, quantity: a.quantity })) })),
         });
       } catch (err) {
         // It is a draft again with the old supplier; say so rather than leave it half done.
-        setError(`${getErrorMessage(err, "Could not move the order.")} The order is back as a draft - change its supplier by editing it.`);
+        setError(`${getErrorMessage(err, "Could not move the order.")} The order is back as a quote request - change its supplier by editing it.`);
         setSaving(false);
         return;
       }
@@ -41,12 +42,12 @@ export default function ReraiseModal({ po, suppliers, onClose, onDone }) {
   return (
     <Modal
       title={`Re-raise ${po.number}`}
-      body={`${po.supplier?.name} rejected this order. Pick another supplier for the same items; it goes back for approval.`}
+      body={`${po.supplier?.name} rejected this order. Pick another supplier for the same items; it becomes a new quote request to send them.`}
       onClose={onClose}
       actions={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>Cancel</button>
-          <button type="button" className="btn btn-primary" disabled={saving || !supplierId} onClick={save}>{saving ? "Moving…" : "Re-raise as a draft"}</button>
+          <button type="button" className="btn btn-primary" disabled={saving || !supplierId} onClick={save}>{saving ? "Moving…" : "Re-raise as a quote request"}</button>
         </>
       }
     >

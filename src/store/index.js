@@ -10,18 +10,14 @@ import businessUnitsReducer from "@/slices/businessUnitsSlice";
 import pagesReducer from "@/slices/pagesSlice";
 import rolesReducer from "@/slices/rolesSlice";
 import leadsReducer from "@/slices/leadsSlice";
-import estimationReducer from "@/slices/estimationSlice";
 import priceListReducer from "@/slices/priceListSlice";
 import inventoryReducer from "@/slices/inventorySlice";
 import dnspNetworksReducer from "@/slices/dnspNetworksSlice";
 import collaborationReducer from "@/slices/collaborationSlice";
 import approvalsReducer from "@/slices/approvalsSlice";
 import procurementReducer from "@/slices/procurementSlice";
-import constructionReducer from "@/slices/constructionSlice";
 import invoicingReducer from "@/slices/invoicingSlice";
-import warrantyReducer from "@/slices/warrantySlice";
 import referralsReducer from "@/slices/referralsSlice";
-import dlpOmReducer from "@/slices/dlpOmSlice";
 import employeeReducer from "@/slices/employeeSlice";
 import notificationsReducer from "@/slices/notificationsSlice";
 import inboxReducer from "@/slices/inboxSlice";
@@ -29,33 +25,32 @@ import aiSkillsReducer from "@/slices/aiSkillsSlice";
 import energyProposalsReducer from "@/slices/energyProposalsSlice";
 import marketingReducer from "@/slices/marketingSlice";
 
-export const store = configureStore({
-  reducer: {
-    auth: authReducer,
-    businessUnits: businessUnitsReducer,
-    pages: pagesReducer,
-    roles: rolesReducer,
-    leads: leadsReducer,
-    estimation: estimationReducer,
-    priceList: priceListReducer,
-    inventory: inventoryReducer,
-    dnspNetworks: dnspNetworksReducer,
-    collaboration: collaborationReducer,
-    approvals: approvalsReducer,
-    procurement: procurementReducer,
-    construction: constructionReducer,
-    invoicing: invoicingReducer,
-    warranty: warrantyReducer,
-    referrals: referralsReducer,
-    dlpOm: dlpOmReducer,
-    employee: employeeReducer,
-    notifications: notificationsReducer,
-    inbox: inboxReducer,
-    aiSkills: aiSkillsReducer,
-    energyProposals: energyProposalsReducer,
-    marketing: marketingReducer,
-  },
-});
+export const reducer = {
+  auth: authReducer,
+  businessUnits: businessUnitsReducer,
+  pages: pagesReducer,
+  roles: rolesReducer,
+  leads: leadsReducer,
+  priceList: priceListReducer,
+  inventory: inventoryReducer,
+  dnspNetworks: dnspNetworksReducer,
+  collaboration: collaborationReducer,
+  approvals: approvalsReducer,
+  procurement: procurementReducer,
+  invoicing: invoicingReducer,
+  referrals: referralsReducer,
+  employee: employeeReducer,
+  notifications: notificationsReducer,
+  inbox: inboxReducer,
+  aiSkills: aiSkillsReducer,
+  energyProposals: energyProposalsReducer,
+  marketing: marketingReducer,
+};
+
+// A fresh store (the app uses `store` below; tests make their own).
+export const makeStore = (preloadedState) => configureStore({ reducer, preloadedState });
+
+export const store = makeStore();
 
 // When the API rejects the session (expired token, disabled account) drop it
 // everywhere at once; the route guards then send the person to /login and
